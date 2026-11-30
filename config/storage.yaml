@@ -24,7 +24,7 @@ pool:
     # ⚠ THE TANK DISKS ARE NOT CONTIGUOUS — nvme2n1 (boot) sits between them.
     # ⚠ ENUMERATION CHANGED IN THE REBUILD: boot was nvme3n1 before, nvme2n1 now.
     # Match by SERIAL, never by device name. (Same trap as the 25.10.7 upgrade,
-    # which swapped nvme1/nvme2 — see CLAUDE.md § Version Policy.)
+    # which swapped nvme1/nvme2 — see docs/history/upgrade-25.10.7.md.)
     #
     # ⚠ MIXED CAPACITY: the 980 is 931.51 GiB, the other two 953.87 GiB. A raidz
     # vdev sizes to its SMALLEST member, so ~22 GiB is stranded on each of the

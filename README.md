@@ -1,6 +1,6 @@
 # truenas-infra
 
-API-driven TrueNAS Community Edition 25.10.3 configuration for the homelab NAS.
+API-driven TrueNAS Community Edition configuration (the running version: `docs/reference/versions.md`) for the homelab NAS.
 
 All configuration lives in Git and is applied via the TrueNAS JSON-RPC API
 (WebSocket). No manual UI changes after bootstrap — the NAS can be rebuilt
@@ -29,7 +29,6 @@ doppler setup --project infrastructure --config ops
 ## Documentation
 
 - `CLAUDE.md` — the rules and a map. The facts are in `docs/reference/`, procedures in `docs/runbooks/`, history in `docs/history/`; `docs/README.md` says where each old `CLAUDE.md` section went.
-- `docs/plans/zesty-drifting-castle.md` (in `~/.claude/plans/`) — approved bring-up plan.
 - `docs/superpowers/specs/` — decision records (storage topology, etc.).
 - `docs/runbook.md` — operator guide.
 - `docs/verification.md` — post-apply check commands.
@@ -47,7 +46,7 @@ doppler setup --project infrastructure --config ops
 | 1 | `users` | Local users, SSH keys, email alerts |
 | 2 | `network` | VLAN sub-interfaces on NIC1 |
 | 3 | `tls` | Internal CA + ACME DNS-01 cert |
-| 4 | `pool` | RAIDZ1 across 6× NVMe (one-shot, gated) |
+| 4 | `pool` | RAIDZ1 across 3× NVMe, plus a separate boot drive (one-shot, gated; `docs/reference/hardware.md`) |
 | 5 | `datasets` | Nested dataset tree |
 | 6 | `storage-tasks` | SMART, scrub, snapshots |
 | 7 | `shares` | NFS (prd/dev) + SMB (home) |
