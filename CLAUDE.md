@@ -27,7 +27,7 @@ each, is in [docs/README.md](docs/README.md).
 | § 25.10.3.1 → 25.10.7, the nvme1/nvme2 swap (cited as § Version Policy) | [docs/history/upgrade-25.10.7.md](docs/history/upgrade-25.10.7.md) |
 | § Hardware | [docs/reference/hardware.md](docs/reference/hardware.md) |
 | § Network | [docs/reference/network.md](docs/reference/network.md) |
-| § Planned Services (the retired-services note: [docs/history/retired-services.md](docs/history/retired-services.md)) | [docs/reference/services.md](docs/reference/services.md) |
+| § Planned Services, now § Services (the retired-services note: [docs/history/retired-services.md](docs/history/retired-services.md)) | [docs/reference/services.md](docs/reference/services.md) |
 | § Policy for adding new services, the hostname convention | [docs/runbooks/add-a-service.md](docs/runbooks/add-a-service.md) |
 | § Storage Design | [docs/reference/storage.md](docs/reference/storage.md) |
 | § NVMe 3.3V-rail mitigations | [docs/reference/nvme-rail.md](docs/reference/nvme-rail.md) |
@@ -48,7 +48,7 @@ each, is in [docs/README.md](docs/README.md).
 - **Match drives by serial, never by `nvmeN`**: enumeration reshuffles across reboots, upgrades and rebuilds
   ([hardware.md](docs/reference/hardware.md), [storage.md](docs/reference/storage.md)).
 - **NVMe dropouts: read [nvme-dropout-forensics.md](docs/nvme-dropout-forensics.md) before acting.** A warm reboot
-  is not enough, because the M.2 rail stays energised. Its § Recovery procedure gives the order: PCI remove and
+  is not always enough, because the M.2 rail stays energised. Its § Recovery procedure gives the order: PCI remove and
   rescan, then a full power-off, then a reseat. The rail mitigations reduce the odds and are not a cure
   ([nvme-rail.md](docs/reference/nvme-rail.md)). So an upgrade or another write burst is an elevated-risk operation,
   done with physical power access ([upgrade-25.10.7.md](docs/history/upgrade-25.10.7.md)).

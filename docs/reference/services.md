@@ -2,14 +2,14 @@
 
 > Moved verbatim from CLAUDE.md § Planned Services on 2026-11-22, truenas-infra#233.
 
-## Planned Services
+## Services
 
 | Service | Purpose | Browser URL / endpoint |
 |---|---|---|
 | TrueNAS UI | NAS management | https://nas.w1.lv/ (10.10.5.10:443, direct) |
 | MinIO prd console | S3 admin (prd) | https://minio-prd.w1.lv/ (via Traefik, backend on mgmt VLAN) |
 | MinIO dev console | S3 admin (dev) | https://minio-dev.w1.lv/ (via Traefik, backend on mgmt VLAN) |
-| MinIO prd S3 API | Cluster backup store (buckets: § setup-minio-buckets.sh) — CNPG Barman WAL+base (giks-db, w1-db), etcd snapshots, Pocket-ID Litestream, SMS-gateway dumps **+ the GIKS v1 MSSQL chain (`mssql-backups/box-prd`)**. (`velero`, `longhorn` and `pvc-backups` were deleted at the Q170S1 teardown, 2026-10-06, kube-infra#1443, and the orphan `cluster-agent` on 2026-10-17: § setup-minio-buckets.sh) | https://s3-prd.w1.lv:9000 (10.10.10.10:9000, direct HTTPS) |
+| MinIO prd S3 API | Cluster backup store (buckets: § setup-minio-buckets.sh) — CNPG Barman WAL+base (giks-db, w1-db), etcd snapshots, Pocket-ID Litestream, SMS-gateway dumps, and the final GIKS v1 backup in `archive` (`giks-v1/`; the v1 box that wrote `mssql-backups` was shut down 2026-10-29). (`velero`, `longhorn` and `pvc-backups` were deleted at the Q170S1 teardown, 2026-10-06, kube-infra#1443, and the orphan `cluster-agent` on 2026-10-17: § setup-minio-buckets.sh) | https://s3-prd.w1.lv:9000 (10.10.10.10:9000, direct HTTPS) |
 | MinIO dev S3 API | Cluster backup store (buckets: § setup-minio-buckets.sh) — CNPG Barman WAL+base (giks-db, w1-db), etcd snapshots, Pocket-ID Litestream, SMS-gateway dumps. (`velero`, `longhorn` and `pvc-backups` were deleted at the Q170S1 teardown, 2026-10-06, kube-infra#1443, and the orphan `cluster-agent` on 2026-10-17: § setup-minio-buckets.sh) | https://s3-dev.w1.lv:9000 (10.10.15.10:9000, direct HTTPS) |
 | Bambuddy | Bambu Lab printer control + spool inventory (since 2026-11-12). Docs, workflow and its Git backups: private repo [`3d-printing`](https://github.com/guntars-rakitko/3d-printing). ⚠ The hostname is in every spool's QR label: never rename it | https://bambuddy.w1.lv/ (via Traefik, backend 10.10.5.10:8000); for msa2-dev's print-shop, the API paths it calls (queue, library files, archives, the media token) at https://bambuddy-api.w1.lv:8000 (Traefik's `devapi` entry point on 10.10.15.10:8000, since 2026-11-24; the login and setup routes stay off it) |
 | NUT server | UPS monitoring (1x APC Smart-UPS) | 10.10.5.10:3493 |

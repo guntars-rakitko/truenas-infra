@@ -22,7 +22,7 @@ requests. A throwaway local copy with OUR licence (the running 06-06 release wro
 started on the same data) showed what that means here:
 - a PUT into a bucket with SSE-S3 configured FAILS ("This feature is not available for Free tier
   licenses"). That is every bucket `setup-minio-encryption.sh` covers, so CNPG WAL archiving, the
-  etcd snapshots, Litestream and the v1 box's MSSQL backups would all stop;
+  etcd snapshots and Litestream would all stop;
 - a PUT into a bucket without it succeeds and lands in PLAINTEXT on disk: `postgres-backups-w1`,
   which holds the SMS gateway's data since 2026-10-03;
 - setting bucket encryption, or an explicit SSE request, is refused. Existing objects stay readable;
@@ -90,7 +90,7 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 | `archive` | Long-term archive, kept for good. Holds the final GIKS v1 `GiksDb` backup (`giks-v1/`, taken 2026-10-29 before the v1 box was shut down). ⚠ **No ILM, on purpose**: never add this bucket to `setup-minio-lifecycle.sh` |
 | `etcd-snapshots` | CronJob — `talosctl etcd snapshot` |
 | `loki-chunks` | ⚠ **ORPHAN — no consumer.** Loki has kept chunks and index on its local filesystem PVC since 2026-05-26 and never touches S3 (kube-infra `flux-cd/infrastructure/helmreleases/loki.yaml` header). Still in `BUCKETS`, so every MinIO bootstrap recreates it (the 2026-09-23 rebuild did). Removal pending: drop it from `setup-minio-{buckets,encryption}.sh`, confirm the bucket is empty on both instances, then `mc rb`. |
-| `mssql-backups` | **Legacy GIKS-v1 box** (docker-prd-01) — MSSQL `BACKUP DATABASE TO URL` targets. **Not a K8s-cluster track** — the cluster MSSQL was decommissioned 2026-06-17 (GIKS is on Postgres); only the v1 box still writes here. |
+| `mssql-backups` | **Legacy GIKS-v1 box** (docker-prd-01) — MSSQL `BACKUP DATABASE TO URL` targets. **Not a K8s-cluster track** — the cluster MSSQL was decommissioned 2026-06-17 (GIKS is on Postgres). **Nothing writes here since the v1 box was shut down on 2026-10-29**; its final backup is in `archive` (`giks-v1/`). |
 | `postgres-backups` | CloudNativePG — Barman Cloud Plugin WAL + base backups |
 | `postgres-backups-w1` | CloudNativePG **w1-db** (web-tracker) — its own bucket, not a prefix. MinIO ILM is bucket-wide, so two retention windows need two buckets; and it makes a `serverName` typo fail into an empty bucket instead of silently landing in the financial chain's prefix. ⚠ An ILM boundary, **not** a credential one — the shared service user has `readwrite` on `s3:*`. |
 | `pocket-id-litestream` | Pocket-ID — SQLite Litestream replicas (DR for the OIDC IdP) |
@@ -106,17 +106,14 @@ Provisions the cluster's service user. **One user per cluster**,
 shared across all cluster backup tracks (Postgres / etcd-snapshots /
 Pocket-ID / …), `readwrite` policy.
 Per-track IAM scoping isn't worth the operational overhead for this
-scale. (`mssql-backups` is **not** a cluster track — only the legacy
-GIKS-v1 box, docker-prd-01, writes there.)
+scale. (`mssql-backups` is **not** a cluster track: only the legacy
+GIKS-v1 box, docker-prd-01, wrote there, until its shutdown on 2026-10-29.)
 
-⚠ **Which MinIO user the v1 box authenticates as is UNCONFIRMED here.**
-This section used to say the box has its own credentials; the wiki's
-`giks-v1-box-backup` runbook says it **reuses this prd per-cluster user**
-(a hand copy in the box's `/opt/stacks/mssql/.env`). If the wiki is right,
-rotating the prd user without updating that `.env` and restarting
-`mssql-native-backup` silently stops backups of the only production
-database. Check the box before any prd rotation (compare access-key IDs,
-never print the secret).
+History: until the GIKS v1 box was shut down (2026-10-29), it may have
+reused this prd per-cluster user (a hand copy in the box's
+`/opt/stacks/mssql/.env`, per the wiki's archived `giks-v1-box-backup`
+runbook; never confirmed here). The box no longer runs, so a prd rotation
+no longer has to reach it.
 
 **Source of truth for the credentials is Doppler**
 `infrastructure/{dev,prd}` → `KUBE_MINIO_ACCESS_KEY_ID` +
@@ -136,8 +133,8 @@ no cross-repo coupling.
 ⚠ **`infrastructure/{dev,prd}` was shared by each Q170S1 cluster and its msa2
 successor** (kube-infra `talos-os/estates.yaml` `doppler_env`), so until the
 cutover a `KUBE_MINIO_*` rotation reached both at once. Since the teardown
-only the msa2 clusters read them. ⚠ The prd user is ALSO copied by hand onto
-the GIKS v1 box (see the ⚠ above): rotate it there in the same window.
+only the msa2 clusters read them. (The GIKS v1 box's possible hand copy of the
+prd user went with the box, shut down 2026-10-29.)
 
 To rotate: generate a new key pair, update Doppler
 (`doppler secrets set KUBE_MINIO_ACCESS_KEY_ID=... \
