@@ -295,8 +295,8 @@ def run(
     if not token:
         log.error(
             "cloudflare_token_missing",
-            msg="CLOUDFLARE_API_TOKEN is empty. Add it to Doppler "
-                "`infrastructure/ops` → `SHARED_CLOUDFLARE_API_TOKEN`.",
+            msg="The NAS's Cloudflare token is empty. Add it to Doppler "
+                "`infrastructure/ops` → `NAS_CLOUDFLARE_DNS_API_TOKEN`.",
         )
         return 2
 

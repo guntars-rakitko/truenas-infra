@@ -38,7 +38,8 @@ class RuntimeConfig:
     truenas_verify_ssl: bool
     log_level: str
     apply: bool  # global default; CLI --apply / --dry-run overrides
-    # CloudFlare API token used by phase tls for ACME DNS-01 validation.
+    # The NAS's own Cloudflare API token, used by phase tls for ACME DNS-01
+    # validation: Doppler `infrastructure/ops` → NAS_CLOUDFLARE_DNS_API_TOKEN.
     # Scope: Zone:w1.lv:DNS:Edit + Zone:w1.lv:Zone:Read. Optional here so
     # bringup phases 1-2 run without it; phase tls errors if empty.
     cloudflare_api_token: str = ""
@@ -51,5 +52,5 @@ class RuntimeConfig:
             truenas_verify_ssl=_bool_env("TRUENAS_VERIFY_SSL", default=False),
             log_level=_env("LOG_LEVEL", default="INFO"),
             apply=_bool_env("APPLY", default=False),
-            cloudflare_api_token=_env("CLOUDFLARE_API_TOKEN", default=""),
+            cloudflare_api_token=_env("NAS_CLOUDFLARE_DNS_API_TOKEN", default=""),
         )
