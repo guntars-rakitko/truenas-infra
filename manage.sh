@@ -67,7 +67,10 @@ _DOPPLER_KEYS=(
                                # Operator-side identity for upsrw/upscmd writes.
                                # Optional today (load_nut_config falls back to empty
                                # string → ensure_extra_users skips with a warning).
-    SHARED_CLOUDFLARE_API_TOKEN
+    NAS_CLOUDFLARE_DNS_API_TOKEN  # the NAS's own Cloudflare token (DNS only, w1.lv):
+                                  # phase tls writes it into the ACME DNS authenticator
+                                  # (config.py → cloudflare_api_token). Only phase tls
+                                  # needs it; the other phases run without it.
 )
 
 for _k in "${_DOPPLER_KEYS[@]}"; do
@@ -107,12 +110,6 @@ for _k in "${_DOPPLER_KEYS_SHR[@]}"; do
     fi
 done
 unset _DOPPLER_KEYS_SHR _k _v
-
-# Alias Doppler-prefixed key to the bare name Python code expects.
-# CLOUDFLARE_API_TOKEN is the conventional env var name for CloudFlare's
-# SDKs/CLIs; the Doppler key is SHARED_ prefixed for cross-purpose tracking.
-[[ -n "${SHARED_CLOUDFLARE_API_TOKEN:-}" ]] && \
-    export CLOUDFLARE_API_TOKEN="$SHARED_CLOUDFLARE_API_TOKEN"
 
 # ─── Required env vars ───────────────────────────────────────────────────────
 for var in TRUENAS_HOST TRUENAS_API_KEY; do

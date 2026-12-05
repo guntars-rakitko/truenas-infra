@@ -15,7 +15,7 @@ deploy flow are fetched at deploy time by `_load_doppler_for_app` in
 - `TRUENAS_HOST`, `TRUENAS_API_KEY`, `TRUENAS_VERIFY_SSL`
 - `TRUENAS_NUT_MONPWD` — NUT `upsmon` (monitor) user password. TrueNAS writes it into upsd.users at service start, and it is **required**: without it upsd exits silently (`config/services.yaml` § nut `monuser`). ⚠ **It is a MASTER credential, not a read-only one.** TrueNAS renders the account as `upsmon master`, which NUT turns into LOGIN + MASTER + **FSD**. FSD on `apc1` runs the Path B orchestrator, which powers off every node and then the NAS. **Its only user is the NAS's own upsmon.** No remote client holds it: the clusters' nut-exporter reads anonymously since 2026-09-28 (kube-infra `flux-cd/infrastructure/configs/base/nut-exporter.yaml` § Auth), and the K8s nodes stopped being NUT clients on 2026-06-02 (Path B). The cluster copy (Doppler `infrastructure/shr` → `SHARED_TRUENAS_NUT_MONPWD`, rendered as DopplerSecret `nut-credentials` on all four clusters) is retired. Every cluster's `shr` token could read it. ⚠ Never put this password, or any copy of it, into `shr` or a cluster again. A remote NUT client that needs a login gets its own `nut.extra_users` entry.
 - `TRUENAS_NUT_ADMINPWD` — NUT `upsadmin` user password (operator-side, used for `upsrw` + `upscmd` writes). Role: **SET + INSTCMD ALL**, configured via TrueNAS UI → Services → UPS → Edit → **"Extra Users"** field (pasted from the doctrine block in `wiki/docs/runbooks/ups-operations.md`). Live since 2026-05-28. Apple Passwords mirror: `TrueNAS NUT upsadmin`. Add to **NOPASSWD allowlist** when extending NUT automation — see SSH section below.
-- `SHARED_CLOUDFLARE_API_TOKEN` (aliased to `CLOUDFLARE_API_TOKEN` after fetch — CloudFlare SDK convention)
+- `NAS_CLOUDFLARE_DNS_API_TOKEN` — the NAS's own Cloudflare token (Zone:Read + DNS:Edit on `w1.lv` only), which phase `tls` writes into the ACME DNS authenticator `cloudflare-w1`. Nothing else reads it. Rotation: [tls-runbook.md](../tls-runbook.md#rotate-the-nass-cloudflare-api-token).
 
 **Emergency / break-glass credentials** (operator-typed-only paths
 where Apple Passwords is the canonical store; Doppler holds the
@@ -136,7 +136,7 @@ wildcards.
 
 ```sh
 # Show all NAS-related keys
-doppler secrets --project infrastructure --config ops --only-names | grep -E "TRUENAS_|MINIO_|SHARED_CLOUDFLARE"
+doppler secrets --project infrastructure --config ops --only-names | grep -E "TRUENAS_|MINIO_|NAS_CLOUDFLARE"
 
 # Get one value (revealed)
 doppler secrets get TRUENAS_API_KEY --project infrastructure --config ops --plain
