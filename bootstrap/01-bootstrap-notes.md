@@ -101,7 +101,7 @@ Doppler, done.
      - `Zone` / `Zone` / `Read`
      - `Zone` / `DNS` / `Edit`
    - **Zone Resources**: `Include` / `Specific zone` / **`w1.lv`**
-   - **Client IP Address Filtering** and **TTL**: as the token it replaces had them, if any
+   - **Client IP Address Filtering** and **TTL**: copy them from the token it replaces, as the dashboard shows it
 5. **Continue to Summary → Create Token**. Cloudflare shows the token **once** — copy it immediately.
 6. Push it to Doppler `infrastructure/ops`, where `manage.sh` reads it for
    phase `tls`:
@@ -109,14 +109,16 @@ Doppler, done.
    doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN=<paste> \
      --project infrastructure --config ops
    ```
-7. Verify it with the zone lookup the ACME client makes (an account token
-   fails `/user/tokens/verify`). The token stays off the command line:
+7. Verify it by listing the zones it can read, the lookup the ACME client
+   makes (an account token fails `/user/tokens/verify`). Run it from the home
+   network: with a client IP filter the token answers only the addresses it
+   lists. The token stays off the command line:
    ```sh
    doppler secrets get NAS_CLOUDFLARE_DNS_API_TOKEN --plain --project infrastructure --config ops |
      sed 's/^/Authorization: Bearer /' |
-     curl -s -H @- 'https://api.cloudflare.com/client/v4/zones?name=w1.lv' | jq -c '{success, zones: [.result[]?.name]}'
+     curl -s -H @- 'https://api.cloudflare.com/client/v4/zones' | jq -c '{success, zones: [.result[]?.name]}'
    ```
-   Should return `{"success":true,"zones":["w1.lv"]}`.
+   Should return `{"success":true,"zones":["w1.lv"]}`: any other zone means the token is wider than `w1.lv`.
 
 The clusters' cert-manager uses a different token (kube-infra). Rotating
 the NAS's: [tls-runbook.md](../docs/tls-runbook.md#rotate-the-nass-cloudflare-api-token).

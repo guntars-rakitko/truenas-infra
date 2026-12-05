@@ -61,13 +61,14 @@ only the NAS. To rotate it (a leak, its expiry, or on demand):
 2. Set it in Doppler:
    `doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN=<new token> --project infrastructure --config ops`
 3. Check it from the NAS itself, the network path its ACME client uses. It
-   makes the same zone lookup, and the token never reaches a command line:
+   lists the zones the token can read (the ACME client finds its zone the
+   same way), and the token never reaches a command line:
 
    ```sh
    doppler secrets get NAS_CLOUDFLARE_DNS_API_TOKEN --project infrastructure --config ops --plain |
      ssh truenas_admin@nas.w1.lv 'IFS= read -r t; printf "Authorization: Bearer %s\n" "$t" |
-       curl -s -H @- "https://api.cloudflare.com/client/v4/zones?name=w1.lv" | jq -c "{success, zones: [.result[]?.name]}"'
-   # Expect: {"success":true,"zones":["w1.lv"]}
+       curl -s -H @- "https://api.cloudflare.com/client/v4/zones" | jq -c "{success, zones: [.result[]?.name]}"'
+   # Expect: {"success":true,"zones":["w1.lv"]}. Any other zone listed: the token is wider than w1.lv.
    ```
 
 4. `./manage.sh phase tls` (a dry run) shows one `changed=True` line,
@@ -197,7 +198,10 @@ below 14). `phase tls --apply` does not catch it while the cert exists:
 TrueNAS stores a token without trying it, so a dead token shows only when a
 cert is issued or renewed. Run the check in
 [§ Rotate the NAS's Cloudflare API token](#rotate-the-nass-cloudflare-api-token)
-step 3, and if it fails, rotate per that section.
+step 3, and if it fails, rotate per that section. That check tests Doppler's
+copy, so also run `./manage.sh phase tls` (a dry run): an
+`acme_authenticator_ensured action=update` line means the NAS holds a
+different token from Doppler's, for example a rotation that was never applied.
 
 ### DNS broken (MikroTik down, `nas.w1.lv` doesn't resolve)
 
