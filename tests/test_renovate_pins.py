@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 RENOVATE: dict[str, Any] = json.loads((ROOT / "renovate.json").read_text())
@@ -85,6 +87,40 @@ def test_every_python_dependency_is_pinned() -> None:
     assert not unpinned, (
         f"not pinned to one version (`==`): {unpinned}. uv locks the newest release a range "
         "allows, however young (kube-infra#2127); add a dependency as `==<version>`"
+    )
+
+
+def _locked_versions() -> dict[str, set[Version]]:
+    """Each package's versions in uv.lock, by its normalised name."""
+    tomllib = pytest.importorskip("tomllib")
+    lock: dict[str, Any] = tomllib.loads((ROOT / "uv.lock").read_text())
+    locked: dict[str, set[Version]] = {}
+    for package in lock.get("package", []):
+        if "version" in package:
+            name = canonicalize_name(package["name"])
+            locked.setdefault(name, set()).add(Version(package["version"]))
+    return locked
+
+
+def test_uv_lock_holds_every_pin() -> None:
+    # A pin holds only if uv.lock locks its version. uv 0.13.9 checks the requirements uv.lock
+    # recorded, not the versions it locked (0.13.12 checks both; measured 2026-12-06): a Lock file
+    # maintenance PR built before the pins and merged after them kept the newer versions it had
+    # locked, and `uv lock --check` passed.
+    locked = _locked_versions()
+    off = []
+    for text in _requirements():
+        requirement = Requirement(text)
+        if requirement.url or not _is_pinned(text):
+            continue  # test_every_python_dependency_is_pinned reports an unpinned one
+        pinned = Version(next(iter(requirement.specifier)).version)
+        have = locked.get(canonicalize_name(requirement.name), set())
+        if have != {pinned}:
+            found = ", ".join(sorted(str(version) for version in have)) or "nothing"
+            off.append(f"{requirement.name} =={pinned}, locked: {found}")
+    assert not off, (
+        f"uv.lock does not lock these pins: {off}. Re-lock with "
+        "`uv lock --upgrade-package <name>`: uv 0.13.9's plain `uv lock` leaves it as it is"
     )
 
 
