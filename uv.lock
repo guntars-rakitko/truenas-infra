@@ -592,14 +592,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "click", specifier = ">=8.5.1" },
-    { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4.1" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.2.0" },
-    { name = "pyyaml", specifier = ">=6.0.4" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.6" },
-    { name = "structlog", specifier = ">=26.1.0" },
+    { name = "click", specifier = "==8.5.1" },
+    { name = "mypy", marker = "extra == 'dev'", specifier = "==2.4.1" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "pyyaml", specifier = "==6.0.4" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
+    { name = "structlog", specifier = "==26.1.0" },
     { name = "truenas-api-client", git = "https://github.com/truenas/api_client.git?rev=TS-25.10.3" },
-    { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.12.20261122" },
+    { name = "types-pyyaml", marker = "extra == 'dev'", specifier = "==6.0.12.20261122" },
 ]
 provides-extras = ["dev"]
 
