@@ -11,6 +11,9 @@ requires-python = ">=3.10"
 readme = "README.md"
 license = { text = "MIT" }
 
+# Renovate pins every PyPI dependency below to one version (`==`; renovate.json's
+# pep621 rule, kube-infra#2127), so uv locks only the release Renovate chose.
+# The git one stays on its tag, which Renovate does not read.
 dependencies = [
     # Official TrueNAS API client (JSON-RPC over WebSocket). REST is deprecated.
     # Pin to the 25.10 compatible branch.
