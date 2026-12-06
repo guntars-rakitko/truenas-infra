@@ -62,11 +62,11 @@
         "Renovate locks a pyproject.toml dependency with `uv lock --upgrade-package <name>`, which",
         "takes the newest release the specifier allows: under a `>=` floor, a release younger than",
         "the 3 days kube-infra's Renovate waits (`minimumReleaseAge`). Under `==` uv locks only the",
-        "version Renovate chose. Renovate first pins each one to the version uv.lock holds, in the",
-        "routine PR; every update after that is `==<new>`. A security fix still comes at once:",
-        "vulnerabilityAlerts replaces the pin. Lock file maintenance still moves the transitive",
-        "packages, of any age. tests/test_renovate_pins.py holds this rule, and that no later rule",
-        "unpins them."
+        "version Renovate chose. The pins started at the versions uv.lock held on 2026-12-06; each",
+        "update after that is `==<new>`, and this rule pins a dependency added with a range. A",
+        "security fix still comes at once: vulnerabilityAlerts replaces the pin. Lock file",
+        "maintenance still moves the transitive packages, of any age. tests/test_renovate_pins.py",
+        "holds this rule, that no later rule unpins them, and that pyproject.toml pins every one."
       ],
       "matchManagers": ["pep621"],
       "rangeStrategy": "pin"
