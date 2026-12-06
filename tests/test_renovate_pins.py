@@ -103,10 +103,10 @@ def _locked_versions() -> dict[str, set[Version]]:
 
 
 def test_uv_lock_holds_every_pin() -> None:
-    # A pin holds only if uv.lock locks its version. uv 0.13.9 checks the requirements uv.lock
-    # recorded, not the versions it locked (0.13.12 checks both; measured 2026-12-06): a Lock file
-    # maintenance PR built before the pins and merged after them kept the newer versions it had
-    # locked, and `uv lock --check` passed.
+    # A pin holds only if uv.lock locks its version. Before uv 0.13.10, `uv lock --check` compares
+    # the requirements uv.lock recorded, not the versions it locked (measured 2026-12-06: 0.13.9
+    # passes, 0.13.10 fails): a Lock file maintenance PR built before the pins and merged after
+    # them kept the newer versions it had locked, and the check passed.
     locked = _locked_versions()
     off = []
     for text in _requirements():
@@ -120,7 +120,7 @@ def test_uv_lock_holds_every_pin() -> None:
             off.append(f"{requirement.name} =={pinned}, locked: {found}")
     assert not off, (
         f"uv.lock does not lock these pins: {off}. Re-lock with "
-        "`uv lock --upgrade-package <name>`: uv 0.13.9's plain `uv lock` leaves it as it is"
+        "`uv lock --upgrade-package <name>`; before uv 0.13.10, plain `uv lock` leaves it"
     )
 
 
