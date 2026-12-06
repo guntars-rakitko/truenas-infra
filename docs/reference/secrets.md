@@ -17,9 +17,9 @@ deploy flow are fetched at deploy time by `_load_doppler_for_app` in
 - `TRUENAS_NUT_ADMINPWD` — NUT `upsadmin` user password (operator-side, used for `upsrw` + `upscmd` writes). Role: **SET + INSTCMD ALL**, configured via TrueNAS UI → Services → UPS → Edit → **"Extra Users"** field (pasted from the doctrine block in `wiki/docs/runbooks/ups-operations.md`). Live since 2026-05-28. Apple Passwords mirror: `TrueNAS NUT upsadmin`. Add to **NOPASSWD allowlist** when extending NUT automation — see SSH section below.
 - `NAS_CLOUDFLARE_DNS_API_TOKEN` — the NAS's own Cloudflare token (Zone:Read + DNS:Edit on `w1.lv` only), which phase `tls` writes into the ACME DNS authenticator `cloudflare-w1`. Nothing else reads it. Rotation: [tls-runbook.md](../tls-runbook.md#rotate-the-nass-cloudflare-api-token).
 
-**Emergency / break-glass credentials** (operator-typed-only paths
-where Apple Passwords is the canonical store; Doppler holds the
-machine-readable copy):
+**Emergency / break-glass credentials** (operator-typed paths. Doppler
+is the store, as for every secret; Apple Passwords mirrors these for
+autofill):
 
 - **TrueNAS admin (Web UI Shell + emergency console)** — username +
   password rotated 2026-05-12 (closes
@@ -28,8 +28,8 @@ machine-readable copy):
   motivated the rotation; `AMT_PASSWORD` itself was deleted 2026-10-06,
   kube-infra#1443 § 3). Lives in:
     * Doppler `infrastructure/ops` → `TRUENAS_ADMIN_USER` +
-      `TRUENAS_ADMIN_PASSWORD` (machine-readable copy for future DR
-      scripts + as the canonical source the operator pulls from)
+      `TRUENAS_ADMIN_PASSWORD` (the store: DR scripts and the
+      operator read it from here)
     * Apple Passwords → `TrueNAS root` entry (operator-typed mirror for
       browser autofill on the Web UI Shell login). Update both in
       lockstep on rotation.
@@ -126,6 +126,8 @@ automation-driven docker ops, add a corresponding NOPASSWD line for
 `/usr/bin/docker restart <app>` + `/usr/bin/docker exec <app> *`. Same
 principle as the per-app Doppler key separation: minimum scope, no
 wildcards.
+
+### Per-app keys, inspect and recovery
 
 **Per-app keys** (`_DOPPLER_KEYS_PER_APP` in `modules/apps.py`):
 

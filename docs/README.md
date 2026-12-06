@@ -13,7 +13,7 @@
 | § 25.10.3.1 → 25.10.7 (2026-09-13) | [history/upgrade-25.10.7.md](history/upgrade-25.10.7.md#251031--25107-2026-09-13) |
 | § Hardware | [reference/hardware.md](reference/hardware.md#hardware) |
 | § Network | [reference/network.md](reference/network.md#network) |
-| § Planned Services | [reference/services.md](reference/services.md#planned-services) |
+| § Planned Services | [reference/services.md](reference/services.md) |
 | § Policy for adding new services | [runbooks/add-a-service.md](runbooks/add-a-service.md#policy-for-adding-new-services) |
 | § Storage Design | [reference/storage.md](reference/storage.md#storage-design) |
 | § NVMe 3.3V-rail mitigations | [reference/nvme-rail.md](reference/nvme-rail.md#nvme-33v-rail-mitigations) |
