@@ -40,10 +40,12 @@ email_alerts:
   admin_username: "truenas_admin"
   from_email: "nas@w1.lv"
   from_name: "TrueNAS NAS"
-  # AWS SES (eu-north-1, w1.lv identity). Same SES sender Alertmanager + Flux
-  # use in kube-{dev,prd} (see kube-infra CLAUDE.md "Email (AWS SES)"). Single
-  # rotation point — `SHARED_SES_W1_SMTP_PASSWORD` in Doppler `infrastructure/shr`
-  # also drives the K8s `ses-w1` Secret via DopplerSecret CRDs. Username and
+  # AWS SES (eu-north-1, w1.lv identity): the same sender as the msa2 clusters'
+  # system mail (kube-infra docs/reference/email-ses.md). Doppler
+  # `infrastructure/shr` holds the pair (`SHARED_SES_W1_SMTP_*`), which also
+  # feeds the clusters' `ses-w1` Secrets, but a Doppler edit never reaches the
+  # NAS: after a rotation, run `./manage.sh phase users --apply` (wiki
+  # runbooks/ses-setup.md § Rotate SES credentials). Username and
   # password are NEVER persisted in YAML; fetched from env vars at apply time
   # by modules/users.py and routed into `mail.update`.
   smtp:
