@@ -476,7 +476,11 @@ def test_ensure_email_alerts_steady_state_no_password_writes(monkeypatch: pytest
 
 def test_ensure_email_alerts_user_change_carries_password(monkeypatch: pytest.MonkeyPatch) -> None:
     """When `user` drifts, password is bundled into the same mail.update
-    (rotation flow: edit Doppler → re-run apply)."""
+    (rotation flow: edit Doppler → re-run apply).
+
+    The live `pass` is the redacted form a set password returns, as after any
+    first apply: an empty one would take the first-apply branch and leave the
+    `user` drift rule untested (kube-infra#2157)."""
     from truenas_infra.modules.users import EmailAlertsSpec, ensure_email_alerts
 
     monkeypatch.setenv("SHARED_SES_W1_SMTP_USERNAME", "AKIA_NEW_USER")
@@ -487,7 +491,7 @@ def test_ensure_email_alerts_user_change_carries_password(monkeypatch: pytest.Mo
         "fromemail": "nas@w1.lv", "fromname": "TrueNAS NAS",
         "outgoingserver": "email-smtp.eu-north-1.amazonaws.com",
         "port": 587, "security": "TLS", "smtp": True,
-        "user": "AKIA_OLD_USER", "pass": "",
+        "user": "AKIA_OLD_USER", "pass": "***",  # set previously, returned redacted
     }
     cli = _mk_cli([live, {**live, "user": "AKIA_NEW_USER"}])
 
