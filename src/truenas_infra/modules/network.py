@@ -1,6 +1,6 @@
 """Phase: network — VLAN sub-interfaces on NIC1.
 
-See docs/plans/zesty-drifting-castle.md §Phase 2.
+Phase 2 in README.md § Phases.
 
 **CRITICAL**: management is currently single-homed on NIC2 (10.10.5.10). Any
 misstep on NIC2 loses remote access. Always use `interface.commit()` +

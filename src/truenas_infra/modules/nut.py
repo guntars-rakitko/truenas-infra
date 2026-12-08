@@ -1,6 +1,6 @@
 """Phase: nut — built-in UPS/NUT service (1x APC Smart-UPS).
 
-See docs/plans/zesty-drifting-castle.md §Phase 8.
+Phase 8 in README.md § Phases.
 
 TrueNAS NUT is singleton-configured via `ups.config` / `ups.update`:
 single master UPS with configurable driver, port, monitor-user etc.

@@ -1,6 +1,6 @@
 """Phase: shares — NFS (prd/dev) + SMB (home) with per-VLAN binding.
 
-See docs/plans/zesty-drifting-castle.md §Phase 7.
+Phase 7 in README.md § Phases.
 
 Planned:
 

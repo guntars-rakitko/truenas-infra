@@ -29,7 +29,8 @@ udev rule fires on next device add / reboot / `udevadm trigger`) and
 `sudo nvme get-feature /dev/nvmeX -f 0x02` → `Current value:0x00000002`.
 
 **Not a durable fix.** Community evidence: every software mitigation eventually
-fails on a full 6-drive DRAM-cached array. There is **no NVMe/power BIOS fix**
+fails on a fully populated array (all six slots). Since the 2026-09-23 rebuild
+this NAS has 4 drives (1 boot, 3 in `tank`; the Storage row of `hardware.md`). There is **no NVMe/power BIOS fix**
 (current 16 GB branch = M1V404).
 
 > ⭐ **Read [`docs/nvme-dropout-forensics.md`](../nvme-dropout-forensics.md)
@@ -50,7 +51,7 @@ fails on a full 6-drive DRAM-cached array. There is **no NVMe/power BIOS fix**
 >   the forensics doc's § 2026-09-23.
 >
 > **Fixing one mode will not fix the other.** That doc also carries the
-> recovery ladder (⚠ a warm reboot is **not** enough — the M.2 3.3 V rail
+> recovery ladder (⚠ a warm reboot is **not always** enough — the M.2 3.3 V rail
 > stays energised, so a latched controller stays hung; use a full power-off),
 > the `nvme-drop-capture` cron and how to triage it, the `journalctl` traps
 > (`-k` implies `-b`; `truenas_admin` **cannot** join `adm`/`systemd-journal`),
@@ -59,6 +60,7 @@ fails on a full 6-drive DRAM-cached array. There is **no NVMe/power BIOS fix**
 > ⚠ **Buy replacement drives on lowest *operational* power state ≤ ~1.5–2 W**
 > (`nvme id-ctrl -H` → PS descriptor table) — **not** on "DRAM-less", a rule
 > the community's own data contradicts (DRAM-less P310 and 990 EVO Plus both
-> appear on the failing side). Our fleet is 6 DRAM-cached OEM Samsungs.
+> appear on the failing side). Our fleet: the 4 Samsung drives listed in the Storage row of `hardware.md`
+> (6 until the 2026-09-23 rebuild).
 
 ---

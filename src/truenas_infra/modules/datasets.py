@@ -1,6 +1,6 @@
 """Phase: datasets — nested dataset tree, quotas, and recordsize tuning.
 
-See docs/plans/zesty-drifting-castle.md §Phase 5.
+Phase 5 in README.md § Phases.
 
 Planned tree (all defaults: `compression=lz4`, `atime=off`, `xattr=sa`).
 Environment-first grouping — per-env quota/snapshots/NFS attach at the env
