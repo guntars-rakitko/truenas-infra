@@ -23,8 +23,12 @@
 #      `environment:` and register it in `_DOPPLER_KEYS_PER_APP`
 #      (src/truenas_infra/modules/apps.py) → MINIO_KMS_SECRET_KEY_{PRD,DEV}.
 #   3. Redeploy: `./manage.sh phase apps --apply`
-#   4. Mirror the 2 root keys into Apple Passwords — losing a KMS root
-#      key makes every SSE-encrypted object unrecoverable.
+#   4. Mirror prd's root key into Apple Passwords, as the Secure Note
+#      `MinIO KMS root key (prd)` with the whole value: losing a KMS root
+#      key makes every SSE-encrypted object unrecoverable. Dev's key gets
+#      no mirror (the operator, 2026-12-08: dev rebuilds what its backups
+#      hold). The decision is recorded on wiki#395, which also adds both
+#      keys to the wiki's credentials inventory.
 #
 # This script verifies KMS is live before touching any bucket and
 # SKIPs cleanly if it isn't — so a premature run is harmless.
