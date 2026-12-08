@@ -45,9 +45,10 @@ class EmailAlertsSpec:
     The username + password are **never** in YAML — they come from environment
     variables that manage.sh exports from Doppler (default Doppler keys for the
     cluster's AWS SES sender are `SHARED_SES_W1_SMTP_USERNAME` +
-    `SHARED_SES_W1_SMTP_PASSWORD`). This is the same SES identity Alertmanager
-    + Flux use in the kube clusters — single rotation point in Doppler covers
-    NAS-side and cluster-side mail.
+    `SHARED_SES_W1_SMTP_PASSWORD`). This is the same SES identity as the msa2
+    clusters' system mail, but a Doppler edit never reaches the NAS: a rotation
+    runs `./manage.sh phase users --apply` after it (wiki
+    runbooks/ses-setup.md § Rotate SES credentials).
 
     `admin_email` is the AlertService destination — TrueNAS reads the `email`
     field from local-admin user records and routes system alerts (+ the
@@ -267,10 +268,12 @@ def ensure_email_alerts(cli: Any, spec: EmailAlertsSpec, *, apply: bool) -> Diff
         or the literal redacted form depending on version), so a clean diff is
         impossible. We follow the same pattern as `nut.py`'s monpwd: set the
         password **only on the first apply** (live `pass` empty) OR when we're
-        already writing other auth-related drift in the same call. To rotate
-        the password, edit Doppler then clear the live password in the UI
-        (Email Options → Password → blank, Save) and re-run; the empty live
-        value triggers a fresh write from the env var.
+        already writing other auth-related drift in the same call. A key
+        rotation changes `user` (the access key ID), so the apply writes the
+        new password with it. To change only the password under the same
+        `user`, clear the live password in the UI (Email Options → Password →
+        blank, Save) and re-run; the empty live value triggers a fresh write
+        from the env var.
 
     Skip behavior: if every from_* / smtp_host is empty, this is a no-op — for
     fresh installs that haven't decided on a sender yet.

@@ -15,6 +15,7 @@ edit the matching wiki page in the same commit set.
 | The `docs/reference/` and `docs/runbooks/` files | _Auto-synced_ → `docs/projects/truenas-infra/{reference,runbooks}/`, one row each in the wiki's `sync-map.yaml`. A **new** file that should show in the wiki gets a row there and a link in the thin index |
 | `config/network.yaml` (NICs, sub-IPs, hostname) | `docs/architecture/ip-plan.md` (NAS static allocations table) |
 | `config/apps.yaml` (new Custom App) | `docs/architecture/hostnames.md`, `docs/reference/links.md` |
+| `config/users.yaml` § `email_alerts`, `modules/users.py` (`ensure_email_alerts`: which drift writes the password) | `docs/runbooks/ses-setup.md` (its Sources box, the NAS row of § What's wired, § Rotate SES credentials step 4) |
 | `apps/traefik/routes.yaml` (new admin UI route) | `docs/architecture/hostnames.md` (admin-plane table), `docs/architecture/tls-split-horizon.md` |
 | `apps/traefik/routes.yaml` (a `devapi` data-plane route) | `docs/architecture/hostnames.md` (data-plane table), `docs/architecture/tls-split-horizon.md`, `docs/architecture/ip-plan.md` (the VLAN IP's row) |
 | `config/tls.yaml` (cert config change) | `docs/architecture/tls-split-horizon.md` |

@@ -476,7 +476,11 @@ def test_ensure_email_alerts_steady_state_no_password_writes(monkeypatch: pytest
 
 def test_ensure_email_alerts_user_change_carries_password(monkeypatch: pytest.MonkeyPatch) -> None:
     """When `user` drifts, password is bundled into the same mail.update
-    (rotation flow: edit Doppler → re-run apply)."""
+    (rotation flow: edit Doppler → re-run apply).
+
+    The live `pass` is the redacted form a set password returns, as after any
+    first apply: an empty one would take the first-apply branch and leave the
+    `user` drift rule untested (kube-infra#2157)."""
     from truenas_infra.modules.users import EmailAlertsSpec, ensure_email_alerts
 
     monkeypatch.setenv("SHARED_SES_W1_SMTP_USERNAME", "AKIA_NEW_USER")
@@ -487,7 +491,7 @@ def test_ensure_email_alerts_user_change_carries_password(monkeypatch: pytest.Mo
         "fromemail": "nas@w1.lv", "fromname": "TrueNAS NAS",
         "outgoingserver": "email-smtp.eu-north-1.amazonaws.com",
         "port": 587, "security": "TLS", "smtp": True,
-        "user": "AKIA_OLD_USER", "pass": "",
+        "user": "AKIA_OLD_USER", "pass": "***",  # set previously, returned redacted
     }
     cli = _mk_cli([live, {**live, "user": "AKIA_NEW_USER"}])
 
@@ -510,6 +514,46 @@ def test_ensure_email_alerts_user_change_carries_password(monkeypatch: pytest.Mo
     # Non-drifting fields are NOT in the payload (PATCH semantics).
     assert "outgoingserver" not in payload
     assert "port" not in payload
+
+
+def test_ensure_email_alerts_blank_live_pass_rewrites_password_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A password-only change under the same `user`: once the live password is
+    blanked in the UI, the next apply writes `pass` and nothing else.
+
+    Every other field matches, so only the empty live `pass` (the first-apply
+    branch) can trigger the write; the first-time test writes auth drift too,
+    so it can't tell the two branches apart (kube-infra#2157)."""
+    from truenas_infra.modules.users import EmailAlertsSpec, ensure_email_alerts
+
+    monkeypatch.setenv("SHARED_SES_W1_SMTP_USERNAME", "AKIA_TEST_USER")
+    monkeypatch.setenv("SHARED_SES_W1_SMTP_PASSWORD", "NEW_PASS_7")
+
+    live = {
+        "id": 1,
+        "fromemail": "nas@w1.lv", "fromname": "TrueNAS NAS",
+        "outgoingserver": "email-smtp.eu-north-1.amazonaws.com",
+        "port": 587, "security": "TLS", "smtp": True,
+        "user": "AKIA_TEST_USER", "pass": "",  # blanked in the UI
+    }
+    cli = _mk_cli([live, {**live, "pass": "***"}])
+
+    spec = EmailAlertsSpec(
+        from_email="nas@w1.lv",
+        from_name="TrueNAS NAS",
+        smtp_host="email-smtp.eu-north-1.amazonaws.com",
+        smtp_port=587,
+        smtp_security="TLS",
+        smtp_auth=True,
+        smtp_user_env="SHARED_SES_W1_SMTP_USERNAME",
+        smtp_password_env="SHARED_SES_W1_SMTP_PASSWORD",
+    )
+    diff = ensure_email_alerts(cli, spec, apply=True)
+
+    assert diff.changed is True
+    payload = next(c for c in cli.call.call_args_list if c.args[0] == "mail.update").args[-1]
+    assert payload == {"pass": "NEW_PASS_7"}
 
 
 def test_ensure_admin_recipient_email_writes_when_missing() -> None:

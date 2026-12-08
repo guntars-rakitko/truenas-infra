@@ -17,7 +17,6 @@
   "schedule": ["before 3am on monday"],
   "timezone": "Europe/Riga",
   "labels": ["renovate"],
-  "rangeStrategy": "bump",
   "pinDigests": true,
   "prHourlyLimit": 4,
   "prConcurrentLimit": 8,
@@ -58,7 +57,25 @@
       "versioning": "regex:^RELEASE\\.(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})T(?<build>\\d{2}-\\d{2}-\\d{2})Z$"
     },
     {
-      "description": "`requires-python` is set by hand, never by Renovate. It is the laptop floor (`>=3.10`; manage.sh builds its venv with `uv venv --python 3.11`). With `rangeStrategy: bump` Renovate's pep621 manager raised it to `>=3.14.8` in #180, which made the project unresolvable for that venv on a fresh clone.",
+      "description": [
+        "Python dependencies are pinned (`==`), not floored (kube-infra#2127, decided 2026-12-06).",
+        "Renovate locks a pyproject.toml dependency with `uv lock --upgrade-package <name>`, which",
+        "takes the newest release the specifier allows: under a `>=` floor, that can be a release",
+        "younger than the 3 days kube-infra's Renovate waits (`minimumReleaseAge`). Under `==` uv",
+        "locks only the version Renovate chose. The pins started at the versions uv.lock held on",
+        "2026-12-06; each update after that is `==<new>`, and this rule pins a dependency added",
+        "with a range. A security fix still comes at once: vulnerabilityAlerts replaces the pin. A",
+        "transitive fix that needs a pinned dependency to move fails to lock and gets no PR (the",
+        "Dependabot alert stays the signal); it can lock once that dependency's own update has",
+        "merged. Lock file maintenance still moves the transitive packages, of any age.",
+        "tests/test_renovate_pins.py holds this rule, that no later rule unpins them, that",
+        "pyproject.toml pins every one, and that uv.lock locks each pin's version."
+      ],
+      "matchManagers": ["pep621"],
+      "rangeStrategy": "pin"
+    },
+    {
+      "description": "`requires-python` is set by hand, never by Renovate. It is the laptop floor (`>=3.10`; manage.sh builds its venv with `uv venv --python 3.11`). It stays out of every range strategy: the pin rule above matches every pep621 dependency, this one included, and under `bump`, this file's setting until kube-infra#2127, Renovate raised it to `>=3.14.8` in #180, which made the project unresolvable for that venv on a fresh clone.",
       "matchManagers": ["pep621"],
       "matchDepTypes": ["requires-python"],
       "enabled": false

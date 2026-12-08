@@ -84,43 +84,44 @@ If the installer didn't already prompt. There's a banner at the top of the UI if
 
 ---
 
-## Step 7 — CloudFlare API token (for phase 3 TLS, DNS-01 wildcard)
+## Step 7 — Cloudflare API token (for phase 3 TLS, DNS-01 wildcard)
 
-TrueNAS's built-in ACME client needs a CloudFlare API token to publish
-`_acme-challenge.w1.lv` TXT records during wildcard cert issuance. Create
-it once, push to Doppler, done.
+TrueNAS's built-in ACME client needs a Cloudflare API token to publish
+`_acme-challenge.w1.lv` TXT records during wildcard cert issuance. The NAS
+has a token of its own, which nothing else uses. Create it once, push it to
+Doppler, done.
 
 1. Log in to [dash.cloudflare.com](https://dash.cloudflare.com).
-2. Top-right avatar → **My Profile → API Tokens → Create Token**.
+2. **Manage Account → Account API Tokens → Create Token** (an account token,
+   not one under My Profile).
 3. Choose **Create Custom Token** (NOT "Edit zone DNS" template — too broad).
 4. Fill in:
-   - **Token name**: `truenas-acme-w1lv`
+   - **Token name**: `nas-acme (DNS w1.lv)`
    - **Permissions** (add two rows):
      - `Zone` / `Zone` / `Read`
      - `Zone` / `DNS` / `Edit`
    - **Zone Resources**: `Include` / `Specific zone` / **`w1.lv`**
-   - **TTL** (optional but recommended): set expiry ~1 year out for a rotation reminder
-5. **Continue to Summary → Create Token**. CloudFlare shows the token **once** — copy it immediately.
-6. Push to Doppler `infrastructure/ops` as the SHARED_-prefixed key
-   (the `SHARED_` prefix marks it as a cross-purpose credential —
-   manage.sh aliases it to `CLOUDFLARE_API_TOKEN` after fetch for the
-   CloudFlare SDK env-var convention):
+   - **Client IP Address Filtering** and **TTL**: copy them from the token it replaces, as the dashboard shows it
+5. **Continue to Summary → Create Token**. Cloudflare shows the token **once** — copy it immediately.
+6. Push it to Doppler `infrastructure/ops`, where `manage.sh` reads it for
+   phase `tls`:
    ```sh
-   doppler secrets set SHARED_CLOUDFLARE_API_TOKEN=<paste> \
+   doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN=<paste> \
      --project infrastructure --config ops
    ```
-7. Verify:
+7. Verify it by listing the zones it can read, the lookup the ACME client
+   makes (an account token fails `/user/tokens/verify`). Run it from the home
+   network: with a client IP filter the token answers only the addresses it
+   lists. The token stays off the command line:
    ```sh
-   curl -fs -H "Authorization: Bearer $(doppler secrets get \
-       SHARED_CLOUDFLARE_API_TOKEN --plain --project infrastructure --config ops)" \
-     https://api.cloudflare.com/client/v4/user/tokens/verify | jq .status
+   doppler secrets get NAS_CLOUDFLARE_DNS_API_TOKEN --plain --project infrastructure --config ops |
+     sed 's/^/Authorization: Bearer /' |
+     curl -s -H @- 'https://api.cloudflare.com/client/v4/zones' | jq -c '{success, zones: [.result[]?.name]}'
    ```
-   Should return `"active"`.
+   Should return `{"success":true,"zones":["w1.lv"]}`: any other zone means the token is wider than `w1.lv`.
 
-The same token will also be used by `kube-infra` cert-manager later
-(when Phase 4 of kube-infra #92 lands). Rotate it by creating a new
-one in CloudFlare, updating Doppler with the new value, and revoking
-the old one in CloudFlare.
+The clusters' cert-manager uses a different token (kube-infra). Rotating
+the NAS's: [tls-runbook.md](../docs/tls-runbook.md#rotate-the-nass-cloudflare-api-token).
 
 ---
 

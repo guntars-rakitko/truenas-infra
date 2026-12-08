@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import textwrap
 from pathlib import Path
 from unittest.mock import MagicMock
+
+import pytest
 
 
 def _mk_cli(side_effects: list) -> MagicMock:
@@ -436,7 +439,7 @@ def test_run_is_fully_noop_when_everything_already_exists(tmp_path: Path) -> Non
 
 
 def test_run_refuses_without_cloudflare_token(tmp_path: Path) -> None:
-    """No CLOUDFLARE_API_TOKEN on ctx.config → clear failure, no partial apply."""
+    """No Cloudflare token on ctx.config → clear failure, no partial apply."""
     from truenas_infra.modules.tls import run
 
     cfg_file = tmp_path / "tls.yaml"
@@ -466,3 +469,54 @@ def test_run_refuses_without_cloudflare_token(tmp_path: Path) -> None:
 
     assert rc != 0
     assert cli.call.call_count == 0
+
+
+# ─── The token's source: the NAS's own Doppler key ───────────────────────────
+
+
+def test_runtime_config_reads_the_nas_own_cloudflare_token(
+    with_test_env: None, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase tls gets its token from NAS_CLOUDFLARE_DNS_API_TOKEN, nothing else.
+
+    A generic CLOUDFLARE_API_TOKEN left in the caller's shell must never reach
+    the NAS's ACME authenticator.
+    """
+    from truenas_infra.config import RuntimeConfig
+
+    monkeypatch.setenv("NAS_CLOUDFLARE_DNS_API_TOKEN", "nas-token-not-real")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "other-token-not-real")
+    assert RuntimeConfig.from_env().cloudflare_api_token == "nas-token-not-real"
+
+    monkeypatch.delenv("NAS_CLOUDFLARE_DNS_API_TOKEN")
+    assert RuntimeConfig.from_env().cloudflare_api_token == ""
+
+
+def test_manage_sh_fetches_the_nas_own_cloudflare_token_from_ops(
+    repo_root: Path,
+) -> None:
+    """manage.sh fetches NAS_CLOUDFLARE_DNS_API_TOKEN from `infrastructure/ops`.
+
+    The shared token is not the NAS's: manage.sh must not fetch it, and must not
+    export a generic CLOUDFLARE_API_TOKEN either.
+    """
+    text = (repo_root / "manage.sh").read_text(encoding="utf-8")
+
+    block = re.search(r"^_DOPPLER_KEYS=\((.*?)^\)", text, re.S | re.M)
+    assert block, "manage.sh has no _DOPPLER_KEYS=( … ) block"
+    keys = [
+        line.split()[0]
+        for line in block.group(1).splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert "NAS_CLOUDFLARE_DNS_API_TOKEN" in keys
+
+    loop = re.search(
+        r'for _k in "\$\{_DOPPLER_KEYS\[@\]\}"; do\s+if ! _v=\$\(doppler secrets get '
+        r'"\$_k" --project infrastructure --config ops\b',
+        text,
+    )
+    assert loop, "the _DOPPLER_KEYS loop no longer reads infrastructure/ops"
+
+    assert "SHARED_CLOUDFLARE_API_TOKEN" not in text
+    assert "export CLOUDFLARE_API_TOKEN" not in text

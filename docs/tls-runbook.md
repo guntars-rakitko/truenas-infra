@@ -46,34 +46,37 @@ openssl s_client -connect nas.w1.lv:443 -servername nas.w1.lv </dev/null 2>/dev/
   openssl x509 -noout -issuer -subject -dates
 ```
 
-### Rotate the CloudFlare API token
+### Rotate the NAS's Cloudflare API token
 
-CloudFlare tokens expire annually (or on demand). To rotate:
+The NAS's ACME client has a Cloudflare token of its own: Doppler
+`infrastructure/ops` → `NAS_CLOUDFLARE_DNS_API_TOKEN`, the account API token
+`nas-acme (DNS w1.lv)`, with Zone:Zone:Read + Zone:DNS:Edit on **w1.lv** only.
+`manage.sh` reads it for phase `tls`, and nothing else does: the clusters'
+cert-manager uses a different token (kube-infra), so rotating this one touches
+only the NAS. To rotate it (a leak, its expiry, or on demand):
 
-1. Create a new token at dash.cloudflare.com with the same scope:
-   Zone:Zone:Read + Zone:DNS:Edit on **w1.lv AND giks.lv**. cert-manager's
-   ClusterIssuer solves DNS-01 for both zones with this one token (kube-infra
-   `flux-cd/infrastructure/configs/base/cert-manager-clusterissuer-letsencrypt.yaml`
-   header), so a w1.lv-only token breaks the `*.giks.lv` renewals.
-2. Edit Doppler `infrastructure/shr` → `SHARED_CLOUDFLARE_API_TOKEN`
-   with the new value (cert-manager reads it via DopplerSecret).
-   ⚠ **`manage.sh` does NOT read `shr`** — it fetches
-   `SHARED_CLOUDFLARE_API_TOKEN` from **`infrastructure/ops`**, and that is
-   what feeds the NAS ACME authenticator. In the Doppler dashboard, check
-   whether the `ops` value is a secret reference to `shr`
-   (`${infrastructure.shr.SHARED_CLOUDFLARE_API_TOKEN}`): if it is, the `shr`
-   edit covers both; if it is a separate copy, set the same new value in
-   `ops` too (overwriting a reference with a literal would turn it into a
-   copy). Miss `ops` and the NAS ACME stays on the token you are about to
-   revoke — renewal then fails silently until the wildcard nears expiry.
-3. Run `./manage.sh phase tls --apply` — `ensure_acme_authenticator`
-   detects the token drift and calls `acme.dns.authenticator.update`
-   in place (no CSR/cert churn).
-4. Revoke the old token in CloudFlare once confirmed.
+1. In the Cloudflare dashboard, **Manage Account → Account API Tokens**,
+   create a new token with the same permissions and restrictions as
+   `nas-acme (DNS w1.lv)`.
+2. Set it in Doppler:
+   `doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN=<new token> --project infrastructure --config ops`
+3. Check it from the NAS itself, the network path its ACME client uses. It
+   lists the zones the token can read (the ACME client finds its zone the
+   same way), and the token never reaches a command line:
 
-All consumers read the value from Doppler, but from two configs: cert-manager
-from `shr`, truenas-infra (`manage.sh` → NAS ACME) from `ops`. Unless `ops`
-references `shr`, those are two copies to keep in lockstep.
+   ```sh
+   doppler secrets get NAS_CLOUDFLARE_DNS_API_TOKEN --project infrastructure --config ops --plain |
+     ssh truenas_admin@nas.w1.lv 'IFS= read -r t; printf "Authorization: Bearer %s\n" "$t" |
+       curl -s -H @- "https://api.cloudflare.com/client/v4/zones" | jq -c "{success, zones: [.result[]?.name]}"'
+   # Expect: {"success":true,"zones":["w1.lv"]}. Any other zone listed: the token is wider than w1.lv.
+   ```
+
+4. `./manage.sh phase tls` (a dry run) shows one `changed=True` line,
+   `acme_authenticator_ensured action=update`. Then
+   `./manage.sh phase tls --apply`: `ensure_acme_authenticator` updates the
+   token in place (no CSR or cert churn), and a repeat dry run shows no
+   `changed=True`.
+5. Delete the old token in Cloudflare.
 
 ### Force a renewal (no 60-day wait)
 
@@ -187,10 +190,18 @@ see why. ⚠ `midclt call app.redeploy` returns once the job is *queued*, so
 "redeploy triggered" does not prove the new container came up. Check the
 served serial.
 
-### CloudFlare API token revoked or expired
+### The NAS's Cloudflare token revoked or expired
 
-Symptom: `phase tls --apply` fails with 401/403 during authenticator
-registration. Replacement per "Rotate the CloudFlare API token" above.
+Symptom: the wildcard is not renewed at 30 days left, and the expiry alerts
+follow (`BlackboxCertExpiringWarn` below 21 days, `phase verify`'s cert check
+below 14). `phase tls --apply` does not catch it while the cert exists:
+TrueNAS stores a token without trying it, so a dead token shows only when a
+cert is issued or renewed. Run the check in
+[§ Rotate the NAS's Cloudflare API token](#rotate-the-nass-cloudflare-api-token)
+step 3, and if it fails, rotate per that section. That check tests Doppler's
+copy, so also run `./manage.sh phase tls` (a dry run): an
+`acme_authenticator_ensured action=update` line means the NAS holds a
+different token from Doppler's, for example a rotation that was never applied.
 
 ### DNS broken (MikroTik down, `nas.w1.lv` doesn't resolve)
 
