@@ -45,6 +45,7 @@ doppler setup --project infrastructure --config ops
 |---|---|---|
 | 1 | `users` | Local users, SSH keys, email alerts |
 | 2 | `network` | VLAN sub-interfaces on NIC1 |
+| 2a | `tunables` | Kernel boot args (NVMe/PCIe power management) |
 | 3 | `tls` | Internal CA + ACME DNS-01 cert |
 | 4 | `pool` | RAIDZ1 across 3× NVMe, plus a separate boot drive (one-shot, gated; `docs/reference/hardware.md`) |
 | 5 | `datasets` | Nested dataset tree |

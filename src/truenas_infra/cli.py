@@ -30,7 +30,7 @@ PHASES: list[tuple[str, str, str]] = [
     ("network", "network", "VLAN sub-interfaces on NIC1 (10/15/20)"),
     ("tunables", "tunables", "Kernel boot args (NVMe/PCIe power mgmt)"),
     ("tls", "tls", "Internal CA + ACME DNS-01 certificate"),
-    ("pool", "pool", "RAIDZ1 across 6x NVMe (one-shot, gated)"),
+    ("pool", "pool", "RAIDZ1 across 3x NVMe (one-shot, gated)"),
     ("datasets", "datasets", "Nested dataset tree, quotas, ACLs"),
     ("storage-tasks", "storage_tasks", "SMART, scrub, snapshot tasks"),
     ("shares", "shares", "NFS (prd/dev) + SMB (home) + service bindings"),
