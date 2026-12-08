@@ -1,6 +1,6 @@
 """Phase: pool — one-shot RAIDZ1 pool creation.
 
-See docs/plans/zesty-drifting-castle.md §Phase 4.
+Phase 4 in README.md § Phases.
 
 **One-shot.** Destroys disks' previous contents. Gated behind
 `--confirm=CREATE-TANK` flag; idempotent wrt pool existence (skips if

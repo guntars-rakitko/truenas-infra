@@ -1,6 +1,6 @@
 """Phase: storage-tasks — SMART, scrub, and snapshot schedules.
 
-See docs/plans/zesty-drifting-castle.md §Phase 6.
+Phase 6 in README.md § Phases.
 
 Planned:
   * SMART tests: short weekly Sunday 02:00, long monthly 1st Sunday 03:00,

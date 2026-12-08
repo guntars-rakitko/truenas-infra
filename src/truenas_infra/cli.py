@@ -23,7 +23,7 @@ from truenas_infra import logging as log_setup
 from truenas_infra.client import connected
 from truenas_infra.config import RuntimeConfig
 
-# Phase ordering matches the plan (docs/plans/zesty-drifting-castle.md).
+# Phase ordering matches the Phases table in README.md.
 # Each entry: (phase-name, module under truenas_infra.modules, short description).
 PHASES: list[tuple[str, str, str]] = [
     ("users", "users", "Local users, SSH keys, email alerts"),

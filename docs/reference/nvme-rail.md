@@ -30,7 +30,7 @@ udev rule fires on next device add / reboot / `udevadm trigger`) and
 
 **Not a durable fix.** Community evidence: every software mitigation eventually
 fails on a fully populated array (all six slots). Since the 2026-09-23 rebuild
-this NAS has 4 drives (1 boot, 3 in `tank`; `hardware.md` § Storage). There is **no NVMe/power BIOS fix**
+this NAS has 4 drives (1 boot, 3 in `tank`; the Storage row of `hardware.md`). There is **no NVMe/power BIOS fix**
 (current 16 GB branch = M1V404).
 
 > ⭐ **Read [`docs/nvme-dropout-forensics.md`](../nvme-dropout-forensics.md)
@@ -60,7 +60,7 @@ this NAS has 4 drives (1 boot, 3 in `tank`; `hardware.md` § Storage). There is 
 > ⚠ **Buy replacement drives on lowest *operational* power state ≤ ~1.5–2 W**
 > (`nvme id-ctrl -H` → PS descriptor table) — **not** on "DRAM-less", a rule
 > the community's own data contradicts (DRAM-less P310 and 990 EVO Plus both
-> appear on the failing side). Our fleet: the 4 Samsung drives listed in `hardware.md` § Storage
+> appear on the failing side). Our fleet: the 4 Samsung drives listed in the Storage row of `hardware.md`
 > (6 until the 2026-09-23 rebuild).
 
 ---

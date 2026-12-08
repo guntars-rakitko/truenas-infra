@@ -29,8 +29,8 @@ autofill):
   motivated the rotation; `AMT_PASSWORD` itself was deleted 2026-10-06,
   kube-infra#1443 § 3). Lives in:
     * Doppler `infrastructure/ops` → `TRUENAS_ADMIN_USER` +
-      `TRUENAS_ADMIN_PASSWORD` (the store: DR scripts and the
-      operator read it from here)
+      `TRUENAS_ADMIN_PASSWORD` (the store: the operator reads it from
+      here; no script reads it today, a future DR script would)
     * Apple Passwords → `TrueNAS root` entry (operator-typed mirror for
       browser autofill on the Web UI Shell login). Update both in
       lockstep on rotation.

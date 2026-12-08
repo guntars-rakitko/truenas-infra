@@ -1,6 +1,6 @@
 """Phase: users — local users, SSH keys, email alerts.
 
-See docs/plans/zesty-drifting-castle.md §Phase 1.
+Phase 1 in README.md § Phases.
 """
 
 from __future__ import annotations
