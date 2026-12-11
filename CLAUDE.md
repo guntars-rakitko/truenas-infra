@@ -93,6 +93,11 @@ each, is in [docs/README.md](docs/README.md).
 - Branch work in `~/github/_worktrees/truenas-infra/<topic>` (the workspace `/worktree`), then a PR into `main`.
   `main` is squash-only and requires `agent-review`; merge with `/ship`. There is no CI workflow: run the tests
   yourself (`uv run --extra dev pytest`, plus `ruff` and `mypy` for `src/`, from the same `dev` extra).
+- **Dependencies:** every PyPI one is pinned (`==`; `renovate.json`'s pep621 rule), and so are the build backend and
+  what it installs (`[build-system] requires`) and the git dependency's setuptools (`[tool.uv]
+  build-constraint-dependencies`, bumped by hand: Renovate reads nothing there). `./manage.sh` needs uv and syncs
+  `.venv` to exactly what `uv.lock` locks at every start (`uv sync --frozen`). `tests/test_renovate_pins.py` holds
+  the pins and `tests/test_manage_venv.py` the sync (kube-infra#2140).
 - A phase change: run `./manage.sh preflight` and `./manage.sh phase <name>` (a dry run) before the PR, and put the
   diff in its test plan. `--apply` runs after the merge, from an up-to-date `main`, in the main session (workspace
   rule: subagents are read-only on the NAS). Then run `./manage.sh phase verify`.

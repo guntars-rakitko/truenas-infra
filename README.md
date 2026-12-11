@@ -18,7 +18,8 @@ doppler setup --project infrastructure --config ops
 
 # 3. Bootstrap venv + run preflight.
 #    manage.sh fetches its credentials from Doppler at startup —
-#    no .env file is involved or required.
+#    no .env file is involved or required. It needs uv: at every start
+#    it syncs .venv to exactly what uv.lock locks (uv sync --frozen).
 ./manage.sh preflight
 
 # 4. Run a phase (dry-run by default).

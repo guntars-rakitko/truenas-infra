@@ -69,19 +69,28 @@
         "Dependabot alert stays the signal); it can lock once that dependency's own update has",
         "merged. Lock file maintenance still moves the transitive packages, of any age.",
         "tests/test_renovate_pins.py holds this rule, that no later rule unpins them, that",
-        "pyproject.toml pins every one, and that uv.lock locks each pin's version."
+        "pyproject.toml pins every one, and that uv.lock locks each dependency pin's version (the build requirements are outside uv.lock)."
       ],
       "matchManagers": ["pep621"],
       "rangeStrategy": "pin"
     },
     {
-      "description": "`requires-python` is set by hand, never by Renovate. It is the laptop floor (`>=3.10`; manage.sh builds its venv with `uv venv --python 3.11`). It stays out of every range strategy: the pin rule above matches every pep621 dependency, this one included, and under `bump`, this file's setting until kube-infra#2127, Renovate raised it to `>=3.14.8` in #180, which made the project unresolvable for that venv on a fresh clone.",
+      "description": "hatchling, the build backend (pyproject.toml's `[build-system] requires`, kube-infra#2140). uv resolves the build environment from that list alone, outside uv.lock, so hatchling's own dependencies, and `editables`, which it asks for in an editable build, are pinned there beside it, and the pin rule above moves each one. A hatchling release can add a dependency, which would then come unpinned, or need a newer one than its pin: the PR note asks for both.",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["build-system.requires"],
+      "matchPackageNames": ["hatchling"],
+      "prBodyNotes": [
+        "⚠ **hatchling bump:** compare the new release's dependencies (`info.requires_dist` at https://pypi.org/pypi/hatchling/{{{newVersion}}}/json), and the `editables` range its editable build asks for, with pyproject.toml's `[build-system] requires`. Pin any new one there, and move any pin the new release needs newer, `==` a release at least 3 days old, in this PR: uv resolves the build environment from that list alone (kube-infra#2140)."
+      ]
+    },
+    {
+      "description": "`requires-python` is set by hand, never by Renovate. It is the laptop floor (`>=3.10`; manage.sh builds a new venv with `uv venv --python 3.11`). It stays out of every range strategy: the pin rule above matches every pep621 dependency, this one included, and under `bump`, this file's setting until kube-infra#2127, Renovate raised it to `>=3.14.8` in #180, which made the project unresolvable for that venv on a fresh clone.",
       "matchManagers": ["pep621"],
       "matchDepTypes": ["requires-python"],
       "enabled": false
     },
     {
-      "description": "`.python-version` (the interpreter `uv run` / `uv sync` pick for the tests; manage.sh builds its own 3.11 venv) is held below 3.15, like kube-infra's CI Python (kube-infra#1580) and cluster-agent's image: PyYAML 6.0.3, its newest release and a direct dependency here, ships no cp315 wheel, so on 3.15 uv builds it from source with unpinned build tools (#217, held 2026-10-24). EXIT: lift this when PyYAML publishes cp315 wheels (yaml/pyyaml#981).",
+      "description": "`.python-version` (the interpreter `uv run` / `uv sync` pick for the tests; manage.sh builds a new venv on 3.11) is held below 3.15, like kube-infra's CI Python (kube-infra#1580) and cluster-agent's image: PyYAML 6.0.3, its newest release and a direct dependency here, ships no cp315 wheel, so on 3.15 uv builds it from source with unpinned build tools (#217, held 2026-10-24). EXIT: lift this when PyYAML publishes cp315 wheels (yaml/pyyaml#981).",
       "matchManagers": ["pyenv"],
       "matchDepNames": ["python"],
       "allowedVersions": "<3.15"

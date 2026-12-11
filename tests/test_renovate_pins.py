@@ -90,6 +90,41 @@ def test_every_python_dependency_is_pinned() -> None:
     )
 
 
+def _pyproject() -> dict[str, Any]:
+    tomllib = pytest.importorskip("tomllib")
+    return tomllib.loads((ROOT / "pyproject.toml").read_text())
+
+
+def test_every_build_requirement_is_pinned() -> None:
+    # uv builds this project (`uv sync`, `uv run`, ./manage.sh) in an environment it resolves from
+    # `[build-system] requires` alone, at build time: uv.lock never covers it. An unversioned
+    # entry took the newest release, however young, and its dependencies with it
+    # (kube-infra#2140). Pinned here, each one waits the 3 days like the other pins.
+    build = list(_pyproject()["build-system"]["requires"])
+    assert any(Requirement(text).name == "hatchling" for text in build), (
+        f"hatchling, the build backend, is not in [build-system] requires: {build}"
+    )
+    unpinned = [text for text in build if not _is_pinned(text)]
+    assert not unpinned, (
+        f"[build-system] requires, not pinned to one version (`==`): {unpinned}. uv resolves "
+        "the build environment from this list alone, outside uv.lock (kube-infra#2140)"
+    )
+
+
+def test_the_git_dependency_builds_with_a_pinned_setuptools() -> None:
+    # truenas-api-client comes from git with only a setup.py, so uv builds it with setuptools,
+    # resolved at build time like the backend above (kube-infra#2140). Renovate reads nothing in
+    # build-constraint-dependencies: the pin there is moved by hand.
+    constraints = (
+        _pyproject().get("tool", {}).get("uv", {}).get("build-constraint-dependencies", [])
+    )
+    assert any(Requirement(text).name == "setuptools" for text in constraints), (
+        f"setuptools is not in [tool.uv] build-constraint-dependencies: {constraints}"
+    )
+    unpinned = [text for text in constraints if not _is_pinned(text)]
+    assert not unpinned, f"build-constraint-dependencies, not pinned (`==`): {unpinned}"
+
+
 def _locked_versions() -> dict[str, set[Version]]:
     """Each package's versions in uv.lock, by its normalised name."""
     tomllib = pytest.importorskip("tomllib")

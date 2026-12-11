@@ -27,16 +27,15 @@ BOLD='\033[1m'
 NC='\033[0m'
 
 # ─── Dependency check ────────────────────────────────────────────────────────
-for cmd in python3 doppler; do
-    if ! command -v "$cmd" &>/dev/null; then
-        echo -e "${RED}ERROR: Required command '$cmd' not found.${NC}"
-        exit 1
-    fi
-done
+if ! command -v doppler &>/dev/null; then
+    echo -e "${RED}ERROR: Required command 'doppler' not found.${NC}"
+    exit 1
+fi
 
-# uv is preferred (faster, bundles Python versions); fall back to python -m venv + pip.
-# uv's official install location is ~/.local/bin (per `curl | sh` installer),
-# which isn't on PATH in every shell — look there explicitly.
+# uv is required: the venv holds exactly what uv.lock locks (`uv sync --frozen`, below), and
+# pip can't read uv.lock. uv also brings the venv's Python. uv's official install location is
+# ~/.local/bin (per `curl | sh` installer), which isn't on PATH in every shell — look there
+# explicitly.
 if ! command -v uv &>/dev/null; then
     for candidate in "$HOME/.local/bin/uv" "$HOME/.cargo/bin/uv"; do
         if [[ -x "$candidate" ]]; then
@@ -46,10 +45,10 @@ if ! command -v uv &>/dev/null; then
     done
 fi
 
-if command -v uv &>/dev/null; then
-    PKG_MGR="uv"
-else
-    PKG_MGR="pip"
+if ! command -v uv &>/dev/null; then
+    echo -e "${RED}ERROR: Required command 'uv' not found (looked on PATH, in ~/.local/bin and ~/.cargo/bin).${NC}"
+    echo -e "${YELLOW}manage.sh installs exactly what uv.lock locks, which needs uv: https://docs.astral.sh/uv/getting-started/installation/${NC}"
+    exit 1
 fi
 
 # ─── Secrets — Doppler infrastructure/ops ────────────────────────────────────
@@ -121,12 +120,33 @@ for var in TRUENAS_HOST TRUENAS_API_KEY; do
 done
 
 # ─── Ensure venv / dependencies ──────────────────────────────────────────────
+# The venv holds exactly what uv.lock locks, the dev extra included, and nothing else:
+# `uv sync --frozen` installs the lock as it is, never re-resolves it, and removes any package
+# the lock doesn't list. Until kube-infra#2140, `uv pip install -e ".[dev]"` resolved
+# pyproject.toml afresh, so every transitive package came at its newest release, whatever
+# uv.lock said. It runs at every start: a no-op when the venv already matches, and after a pull
+# that moved uv.lock it brings the venv along.
 VENV_DIR="$SCRIPT_DIR/.venv"
 
+sync_venv() {
+    # UV_LINK_MODE=copy — use real copies, not hardlinks. Hardlinks from
+    # uv's cache get wiped by cache cleanup and leave the venv with
+    # only .pyc files (no .py), which breaks imports. Copy mode is a
+    # touch slower but stable.
+    # --python names the venv's own interpreter, so uv keeps it (the 3.11 one built below, or
+    # the one a `uv run` made from .python-version) rather than replacing the venv.
+    UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT="$VENV_DIR" \
+        uv sync --frozen --extra dev --python "$VENV_DIR/bin/python" "$@"
+}
+
 ensure_venv() {
-    # Consider the venv healthy only if both bin/python and the package are present.
+    # A healthy venv (bin/python and the package present) is synced to uv.lock. If the sync
+    # fails (offline, with a package the venv lacks), it still runs, as it is, with a warning.
     if [[ -x "$VENV_DIR/bin/python" ]] && \
        "$VENV_DIR/bin/python" -c "import truenas_infra" &>/dev/null; then
+        if ! sync_venv --quiet; then
+            echo -e "${YELLOW}WARNING: could not sync $VENV_DIR to uv.lock; running with it as it is.${NC}" >&2
+        fi
         return 0
     fi
 
@@ -136,20 +156,10 @@ ensure_venv() {
         rm -rf "$VENV_DIR"
     fi
 
-    echo -e "${CYAN}Creating Python venv and installing dependencies...${NC}"
-    if [[ "$PKG_MGR" == "uv" ]]; then
-        # uv will download Python 3.11 if the system doesn't have it.
-        # UV_LINK_MODE=copy — use real copies, not hardlinks. Hardlinks from
-        # uv's cache get wiped by cache cleanup and leave the venv with
-        # only .pyc files (no .py), which breaks imports. Copy mode is a
-        # touch slower but stable.
-        UV_LINK_MODE=copy uv venv --python 3.11 "$VENV_DIR"
-        UV_LINK_MODE=copy uv pip install --python "$VENV_DIR/bin/python" -e ".[dev]"
-    else
-        python3 -m venv "$VENV_DIR"
-        "$VENV_DIR/bin/pip" install --quiet --upgrade pip
-        "$VENV_DIR/bin/pip" install --quiet -e ".[dev]"
-    fi
+    echo -e "${CYAN}Creating Python venv and installing what uv.lock locks...${NC}"
+    # uv will download Python 3.11 if the system doesn't have it.
+    UV_LINK_MODE=copy uv venv --python 3.11 "$VENV_DIR"
+    sync_venv
 }
 
 ensure_venv
