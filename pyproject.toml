@@ -35,7 +35,24 @@ dev = [
 truenas-infra = "truenas_infra.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+# The build backend AND the packages it needs, each pinned to one version (kube-infra#2140): its
+# dependencies, and `editables`, which it asks for when it builds editable (`uv sync`, `uv run`,
+# ./manage.sh). uv builds this project in an environment it resolves at build time from this list
+# (plus what the backend asks for) alone: uv.lock never covers it. Pinned here, each is a pep621
+# dependency that Renovate's pin rule moves like the others, 3 days after its release at the
+# earliest, and no bump needs a re-lock (uv.lock records none of them). A hatchling release that
+# adds a dependency, or asks for another package: pin it here in the same PR (renovate.json's
+# hatchling rule says so in the PR). tests/test_renovate_pins.py holds every entry to `==`.
+requires = [
+    "hatchling==1.33.0",
+    "editables==0.6",
+    "packaging==26.4",
+    "pathspec==1.1.1",
+    "pluggy==1.7.0",
+    "tomli==2.5.0; python_version < '3.11'",
+    "tomlkit==0.15.3",
+    "trove-classifiers==2026.9.21.13",
+]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
@@ -44,6 +61,13 @@ packages = ["src/truenas_infra"]
 [tool.hatch.metadata]
 # truenas-api-client is installed from GitHub (no PyPI release for 25.10).
 allow-direct-references = true
+
+[tool.uv]
+# truenas-api-client (the git dependency above) has only a setup.py, so uv builds it with
+# setuptools, resolved at build time outside uv.lock like the backend above. Pinned here, by hand:
+# Renovate reads nothing in this list, and uv.lock records it, so a bump is this line and a
+# `uv lock` (kube-infra#2140). tests/test_renovate_pins.py holds it to `==`.
+build-constraint-dependencies = ["setuptools==84.2.1"]
 
 [tool.ruff]
 line-length = 100
