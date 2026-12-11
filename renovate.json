@@ -69,18 +69,18 @@
         "Dependabot alert stays the signal); it can lock once that dependency's own update has",
         "merged. Lock file maintenance still moves the transitive packages, of any age.",
         "tests/test_renovate_pins.py holds this rule, that no later rule unpins them, that",
-        "pyproject.toml pins every one, and that uv.lock locks each pin's version."
+        "pyproject.toml pins every one, and that uv.lock locks each dependency pin's version (the build requirements are outside uv.lock)."
       ],
       "matchManagers": ["pep621"],
       "rangeStrategy": "pin"
     },
     {
-      "description": "hatchling, the build backend (pyproject.toml's `[build-system] requires`, kube-infra#2140). uv resolves the build environment from that list alone, outside uv.lock, so hatchling's own dependencies, and `editables`, which it asks for in an editable build, are pinned there beside it, and the pin rule above moves each one. A hatchling release can add a dependency, which would then come unpinned: the PR note asks for it.",
+      "description": "hatchling, the build backend (pyproject.toml's `[build-system] requires`, kube-infra#2140). uv resolves the build environment from that list alone, outside uv.lock, so hatchling's own dependencies, and `editables`, which it asks for in an editable build, are pinned there beside it, and the pin rule above moves each one. A hatchling release can add a dependency, which would then come unpinned, or need a newer one than its pin: the PR note asks for both.",
       "matchManagers": ["pep621"],
       "matchDepTypes": ["build-system.requires"],
       "matchPackageNames": ["hatchling"],
       "prBodyNotes": [
-        "⚠ **hatchling bump:** compare the new release's dependencies (`info.requires_dist` at https://pypi.org/pypi/hatchling/{{{newVersion}}}/json), and the `editables` range its editable build asks for, with pyproject.toml's `[build-system] requires`. Pin any new one there, `==` a release at least 3 days old, in this PR: uv resolves the build environment from that list alone (kube-infra#2140)."
+        "⚠ **hatchling bump:** compare the new release's dependencies (`info.requires_dist` at https://pypi.org/pypi/hatchling/{{{newVersion}}}/json), and the `editables` range its editable build asks for, with pyproject.toml's `[build-system] requires`. Pin any new one there, and move any pin the new release needs newer, `==` a release at least 3 days old, in this PR: uv resolves the build environment from that list alone (kube-infra#2140)."
       ]
     },
     {

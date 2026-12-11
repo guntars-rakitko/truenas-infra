@@ -27,12 +27,10 @@ BOLD='\033[1m'
 NC='\033[0m'
 
 # ─── Dependency check ────────────────────────────────────────────────────────
-for cmd in doppler; do
-    if ! command -v "$cmd" &>/dev/null; then
-        echo -e "${RED}ERROR: Required command '$cmd' not found.${NC}"
-        exit 1
-    fi
-done
+if ! command -v doppler &>/dev/null; then
+    echo -e "${RED}ERROR: Required command 'doppler' not found.${NC}"
+    exit 1
+fi
 
 # uv is required: the venv holds exactly what uv.lock locks (`uv sync --frozen`, below), and
 # pip can't read uv.lock. uv also brings the venv's Python. uv's official install location is

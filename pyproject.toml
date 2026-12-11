@@ -38,11 +38,15 @@ truenas-infra = "truenas_infra.cli:main"
 # The build backend AND the packages it needs, each pinned to one version (kube-infra#2140): its
 # dependencies, and `editables`, which it asks for when it builds editable (`uv sync`, `uv run`,
 # ./manage.sh). uv builds this project in an environment it resolves at build time from this list
-# (plus what the backend asks for) alone: uv.lock never covers it. Pinned here, each is a pep621
+# (plus what the backend asks for) alone: uv.lock never covers it. Unpinned, it took the newest
+# hatchling and the newest of each of those packages, however young. Pinned here, each is a pep621
 # dependency that Renovate's pin rule moves like the others, 3 days after its release at the
-# earliest, and no bump needs a re-lock (uv.lock records none of them). A hatchling release that
-# adds a dependency, or asks for another package: pin it here in the same PR (renovate.json's
-# hatchling rule says so in the PR). tests/test_renovate_pins.py holds every entry to `==`.
+# earliest, with no re-lock: uv.lock records no build environment (packaging, pathspec and pluggy
+# are in it only as this project's own dependencies, locked on their own), and Renovate's lock
+# command leaves build requirements out. A hatchling release that adds a dependency, asks for
+# another package or needs a newer one than its pin here: pin it here in the same PR
+# (renovate.json's hatchling rule says so in the PR). tests/test_renovate_pins.py holds every entry
+# to `==`.
 requires = [
     "hatchling==1.33.0",
     "editables==0.6",
