@@ -122,7 +122,9 @@ read them via DopplerSecret CRDs (kube-infra
 `flux-cd/infrastructure/configs/per-cluster/<cluster>/secrets/`), rendered as
 `postgres-backups-s3` + `postgres-backups-s3-w1-db` (every cluster),
 `loki-s3` (every cluster; unused since Loki moved to filesystem, slated for
-removal), `pocket-id-secrets` (reads them on msa2-dev only), and
+removal), `pocket-id-secrets` (both msa2 clusters, through its
+`KUBE_POCKET_ID_LITESTREAM_*` keys: Doppler references to these on msa2-dev;
+check msa2-prd's before a rotation), and
 `etcd-snapshot-minio` (`velero-minio` and `longhorn-s3` went with the Q170S1
 clusters' Flux side at the teardown, kube-infra#1443; `mssql-backup-creds`
 with the cluster MSSQL decommission, 2026-06-17).

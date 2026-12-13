@@ -148,9 +148,10 @@ doppler secrets get TRUENAS_API_KEY --project infrastructure --config ops --plai
 doppler secrets set TRUENAS_API_KEY=newvalue --project infrastructure --config ops
 ```
 
-**Recovery if Doppler unreachable:** the operator-side Phase 1 backup
-(age-encrypted tarball in iCloud + MinIO `disaster-recovery` bucket)
-holds the same values. See [`kube-infra/docs/disaster-recovery.md`](https://github.com/guntars-rakitko/kube-infra/blob/main/docs/disaster-recovery.md).
+**Recovery if Doppler unreachable:** Doppler is the store for these keys;
+regain access to it as [`kube-infra/docs/disaster-recovery.md`](https://github.com/guntars-rakitko/kube-infra/blob/main/docs/disaster-recovery.md)
+§ Recovery via Doppler says. The age-encrypted tarball recovery path was
+retired on 2026-05-07.
 Migration tracking: kube-infra #92.
 
 ---
