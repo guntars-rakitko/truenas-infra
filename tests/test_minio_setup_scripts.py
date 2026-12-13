@@ -1,4 +1,4 @@
-"""Guard tests for scripts/setup-minio-{buckets,encryption,lifecycle}.sh.
+"""Guard tests for scripts/setup-minio-{buckets,encryption,lifecycle,users}.sh.
 
 WHY THIS EXISTS
 ---------------
@@ -35,6 +35,7 @@ SCRIPTS = REPO / "scripts"
 BUCKETS_SH = SCRIPTS / "setup-minio-buckets.sh"
 ENCRYPTION_SH = SCRIPTS / "setup-minio-encryption.sh"
 LIFECYCLE_SH = SCRIPTS / "setup-minio-lifecycle.sh"
+USERS_SH = SCRIPTS / "setup-minio-users.sh"
 
 ALIASES = ("nas-dev", "nas-prd")
 
@@ -178,4 +179,73 @@ def test_unreachable_alias_is_skipped_without_running_mc_alias(
     assert proc.returncode == 0, proc.stderr
     assert calls == [f"mc ls {a}" for a in ALIASES]
     for a in ALIASES:
-        assert f"SKIP  {a} (alias unreachable — set it up: docs/runbooks/rotate-minio-credentials.md)" in proc.stdout
+        assert (
+            f"SKIP  {a} (alias unreachable — set it up: docs/runbooks/rotate-minio-credentials.md)"
+            in proc.stdout
+        )
+
+
+# setup-minio-users.sh reads the service user's keys from Doppler and hands them
+# to `mc admin user add`. Both stubs are its own: doppler answers a made-up value
+# per key and config, and mc logs its arguments and, for `user add`, its stdin.
+USERS_MC = r"""#!/bin/bash
+echo "mc $*" >> "$STUB_LOG"
+case "$1" in
+  ls) exit 0 ;;
+  admin)
+    case "$2 $3" in
+      "user add") while IFS= read -r l; do echo "stdin $l"; done >> "$STUB_LOG"; exit 0 ;;
+      "policy attach") exit 0 ;;
+    esac ;;
+esac
+echo "UNEXPECTED mc $*" >> "$STUB_LOG"
+exit 98
+"""
+
+USERS_DOPPLER = r"""#!/bin/bash
+[ "$1" = whoami ] && exit 0
+if [ "$1 $2" = "secrets get" ]; then
+  name=$3; cfg=
+  while [ $# -gt 0 ]; do [ "$1" = --config ] && cfg=$2; shift; done
+  printf '%s' "fake-$cfg-$name"
+  exit 0
+fi
+exit 97
+"""
+
+
+def test_users_script_hands_the_keys_to_mc_on_stdin_not_as_arguments(tmp_path: Path) -> None:
+    # As arguments the secret key shows in `ps` to every user of the machine
+    # while mc runs. `mc admin user add <alias>` reads both keys from stdin.
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    for name, body in (("mc", USERS_MC), ("doppler", USERS_DOPPLER)):
+        (stub / name).write_text(body, encoding="utf-8")
+        (stub / name).chmod(0o755)
+    log = tmp_path / "mc.log"
+    log.write_text("", encoding="utf-8")
+    (tmp_path / "mc-config").mkdir()
+    bash = shutil.which("bash")
+    assert bash, "bash not found"
+    env = {
+        "PATH": f"{stub}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "MC_CONFIG_DIR": str(tmp_path / "mc-config"),
+        "STUB_LOG": str(log),
+    }
+    proc = subprocess.run(
+        [bash, str(USERS_SH)], env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert proc.returncode == 0, proc.stderr
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert _unexpected(lines) == []
+    for alias, cfg in (("nas-dev", "dev"), ("nas-prd", "prd")):
+        ak = f"fake-{cfg}-KUBE_MINIO_ACCESS_KEY_ID"
+        sk = f"fake-{cfg}-KUBE_MINIO_SECRET_ACCESS_KEY"
+        i = lines.index(f"mc admin user add {alias}")
+        assert lines[i + 1 : i + 3] == [f"stdin {ak}", f"stdin {sk}"]
+        assert f"mc admin policy attach {alias} readwrite --user {ak}" in lines
+        assert not [c for c in lines if c.startswith("mc ") and sk in c], (
+            "the secret key is on a command line"
+        )
+        assert sk not in proc.stdout + proc.stderr

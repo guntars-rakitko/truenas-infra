@@ -27,8 +27,8 @@ users, buckets and encrypted objects stay readable.
    LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40 | doppler secrets set MINIO_ROOT_PASSWORD_DEV --project infrastructure --config ops --silent >/dev/null
    ```
 
-3. **Redeploy that instance only.** The dry run must show one line, `app_ensured … action=update changed=True …
-   name=minio-dev`; then apply. `app.update` recreates the container: a few seconds without MinIO (on prd, CNPG
+3. **Redeploy that instance only.** The dry run must show one `changed=True` line, `app_ensured action=update …
+   changed=True … name=minio-dev`; then apply. `app.update` recreates the container: a few seconds without MinIO (on prd, CNPG
    retries its WAL archiving, and nothing pages).
 
    ```bash
@@ -73,6 +73,10 @@ reads the change:
 | `etcd-backup/etcd-snapshot-minio` | the hourly etcd-snapshot CronJob (`:07`) | at its next run |
 | `pocket-id/pocket-id-backup` | Pocket-ID's Litestream containers, `replication` and `replication-francis` (both write to this MinIO). Its `KUBE_POCKET_ID_LITESTREAM_*` keys are Doppler references to `KUBE_MINIO_*` on both clusters | **only at start:** restart Pocket-ID |
 
+Not in the table: the SMS-gateway appliances (sms-gateway `DEPLOY.md`), whose nightly dump into
+`sms-gateway-backups` read `KUBE_MINIO_*` from Doppler at their deploy. They have been offline since sms-gateway moved to
+the msa2 clusters (2026-10-03); one that comes back holds the old key until it is deployed again.
+
 1. **Before.** The instance has one user (`mc admin user list nas-dev`) with the policy `readwrite`, and its access key
    is Doppler's `KUBE_MINIO_ACCESS_KEY_ID`.
 2. **The new user**, its keys on stdin (`mc admin user add` asks for them when they aren't arguments; `printf` is a
@@ -86,8 +90,8 @@ reads the change:
    ```
 
 3. **Doppler, both halves in one write**, so the cluster never syncs a new access key with the old secret. `upload` sets
-   only the keys it is given (count the names before and after: `doppler secrets --only-names --json …`), and it
-   prints the config, hence `>/dev/null`:
+   only the keys it is given (count the names before and after: `doppler secrets --only-names --json …`). Without
+   `--silent` it prints the config's values, so `>/dev/null` stays as a second guard:
 
    ```bash
    AK="$ak" SK="$sk" jq -n '{KUBE_MINIO_ACCESS_KEY_ID: env.AK, KUBE_MINIO_SECRET_ACCESS_KEY: env.SK}' \
