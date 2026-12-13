@@ -58,8 +58,9 @@ only the NAS. To rotate it (a leak, its expiry, or on demand):
 1. In the Cloudflare dashboard, **Manage Account → Account API Tokens**,
    create a new token with the same permissions and restrictions as
    `nas-acme (DNS w1.lv)`.
-2. Set it in Doppler:
-   `doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN=<new token> --project infrastructure --config ops`
+2. Set it in Doppler, on stdin from the clipboard (never as `NAME=value`,
+   which `ps` and shell history show):
+   `pbpaste | doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN --project infrastructure --config ops --silent >/dev/null`
 3. Check it from the NAS itself, the network path its ACME client uses. It
    lists the zones the token can read (the ACME client finds its zone the
    same way), and the token never reaches a command line:

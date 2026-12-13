@@ -51,12 +51,13 @@ Everything from phase 1 onward is idempotent and API-driven, so nothing here nee
 3. **Credentials → Local Users → svc-automation → API Keys → Add**.
 4. Name: `truenas-infra-scripts`
 5. Copy the key **immediately** — it's shown only once.
-6. Push to Doppler `infrastructure/ops`:
+6. Push to Doppler `infrastructure/ops` (the key on stdin from the clipboard,
+   never as `NAME=value`, which `ps` and shell history show):
    ```sh
    doppler secrets set TRUENAS_HOST=10.10.5.10 \
      --project infrastructure --config ops
-   doppler secrets set TRUENAS_API_KEY=<paste> \
-     --project infrastructure --config ops
+   pbpaste | doppler secrets set TRUENAS_API_KEY \
+     --project infrastructure --config ops --silent >/dev/null
    ```
 7. Verify: `doppler secrets get TRUENAS_API_KEY --plain` should print the key.
 
@@ -104,10 +105,10 @@ Doppler, done.
    - **Client IP Address Filtering** and **TTL**: copy them from the token it replaces, as the dashboard shows it
 5. **Continue to Summary → Create Token**. Cloudflare shows the token **once** — copy it immediately.
 6. Push it to Doppler `infrastructure/ops`, where `manage.sh` reads it for
-   phase `tls`:
+   phase `tls`, on stdin from the clipboard (never as `NAME=value`):
    ```sh
-   doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN=<paste> \
-     --project infrastructure --config ops
+   pbpaste | doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN \
+     --project infrastructure --config ops --silent >/dev/null
    ```
 7. Verify it by listing the zones it can read, the lookup the ACME client
    makes (an account token fails `/user/tokens/verify`). Run it from the home

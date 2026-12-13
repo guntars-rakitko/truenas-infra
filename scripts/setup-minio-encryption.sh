@@ -13,11 +13,13 @@
 # SSE-S3 on AIStor requires a KMS. We use the simple single-root-key
 # mode (no KES sidecar). BEFORE running this script:
 #
-#   1. Generate a root key + store in Doppler infrastructure/ops:
-#        doppler secrets set "MINIO_KMS_SECRET_KEY_PRD=kube-backup-prd:$(openssl rand -base64 32)" \
-#          --project infrastructure --config ops
-#        doppler secrets set "MINIO_KMS_SECRET_KEY_DEV=kube-backup-dev:$(openssl rand -base64 32)" \
-#          --project infrastructure --config ops
+#   1. Generate a root key + store in Doppler infrastructure/ops, on stdin
+#      (never as NAME=value: `ps` and shell history show it; printf is a
+#      shell builtin, so the key is on no process's command line):
+#        printf 'kube-backup-prd:%s' "$(openssl rand -base64 32)" | doppler secrets set \
+#          MINIO_KMS_SECRET_KEY_PRD --project infrastructure --config ops --silent >/dev/null
+#        printf 'kube-backup-dev:%s' "$(openssl rand -base64 32)" | doppler secrets set \
+#          MINIO_KMS_SECRET_KEY_DEV --project infrastructure --config ops --silent >/dev/null
 #      (format is `<key-name>:<base64-32-bytes>`)
 #   2. Add `MINIO_KMS_SECRET_KEY` to apps/minio-{prd,dev}/docker-compose.yaml
 #      `environment:` and register it in `_DOPPLER_KEYS_PER_APP`
