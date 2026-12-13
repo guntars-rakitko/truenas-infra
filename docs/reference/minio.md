@@ -80,7 +80,8 @@ Creates the backup buckets on each MinIO instance — **eight** today, one of
 them (`loki-chunks`) an orphan, plus `archive` (2026-10-29) for things kept for good, with no consumer (authoritative list = the
 `BUCKETS` array in the script; its header deliberately states no count: it said
 "nine" for two buckets after that stopped being true). `tests/test_minio_setup_scripts.py`
-runs `setup-minio-{buckets,encryption,lifecycle}.sh` against a stub `mc` and fails if it creates a
+runs `setup-minio-{buckets,encryption,lifecycle}.sh` against a stub `mc` (and `setup-minio-users.sh`, to keep
+the service user's keys off `mc`'s command line) and fails if it creates a
 deleted bucket (`longhorn`, `velero` and `pvc-backups` at the teardown, `cluster-agent` on
 2026-10-17), if `postgres-backups` is not encrypted on both instances, if the encryption or
 lifecycle script names a bucket this one never creates (a live `SKIP` with exit 0), or if any
@@ -121,11 +122,11 @@ no longer has to reach it.
 `KUBE_MINIO_SECRET_ACCESS_KEY` + `KUBE_MINIO_ENDPOINT`. The clusters
 read them via DopplerSecret CRDs (kube-infra
 `flux-cd/infrastructure/configs/per-cluster/<cluster>/secrets/`), rendered as
-`postgres-backups-s3` + `postgres-backups-s3-w1-db` (every cluster),
-`pocket-id-secrets` (both msa2 clusters, through its
+the Secrets `giks-db/postgres-backups-s3` + `w1-db/postgres-backups-s3` (every cluster),
+`pocket-id/pocket-id-backup` (both msa2 clusters, through its
 `KUBE_POCKET_ID_LITESTREAM_*` keys: Doppler references to these on both
 msa2 clusters, checked 2026-12-13), and
-`etcd-snapshot-minio` (`velero-minio` and `longhorn-s3` went with the Q170S1
+`etcd-backup/etcd-snapshot-minio` (`velero-minio` and `longhorn-s3` went with the Q170S1
 clusters' Flux side at the teardown, kube-infra#1443; `mssql-backup-creds`
 with the cluster MSSQL decommission, 2026-06-17; `loki-s3` left both msa2
 clusters on 2026-09-26, as Loki keeps its chunks on the filesystem since

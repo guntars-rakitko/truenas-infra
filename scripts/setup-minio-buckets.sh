@@ -4,8 +4,9 @@
 # no-op. Run after a fresh MinIO bootstrap (or after editing this file).
 #
 # Why this exists: bucket creation was a manual `mc mb` step until
-# 2026-04-29. A fresh NAS rebuild would silently leave Velero +
-# Longhorn + SQL backup CronJobs failing with "bucket missing".
+# 2026-04-29. A fresh NAS rebuild would silently leave every backup
+# track (then Velero, Longhorn and SQL CronJobs; today CNPG, etcd
+# snapshots, Litestream) failing with "bucket missing".
 #
 # Prereqs:
 #   - mc installed locally (`brew install minio-mc`)
