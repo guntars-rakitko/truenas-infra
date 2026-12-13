@@ -3,14 +3,15 @@
 # use to read/write backup buckets. Idempotent.
 #
 # Each cluster has ONE service user shared across all backup tracks
-# (Velero, Longhorn, MSSQL, etcd-snapshots) — global `readwrite`
-# policy. Per-track scoping is by bucket name and IAM-policy granularity
-# isn't worth the operational overhead for a homelab.
+# (CNPG's WAL archives and base backups, etcd snapshots, Pocket-ID's
+# Litestream) — global `readwrite` policy. Per-track scoping is by
+# bucket name, and IAM-policy granularity isn't worth the operational
+# overhead for a homelab.
 #
 # Source of truth for the credentials: Doppler `infrastructure/{dev,prd}`
-# `KUBE_MINIO_ACCESS_KEY_ID` + `KUBE_MINIO_SECRET_ACCESS_KEY`. The same
-# credentials are consumed by Velero, Longhorn, and MSSQL backup
-# CronJobs in-cluster (via DopplerSecret CRDs). Single canonical copy.
+# `KUBE_MINIO_ACCESS_KEY_ID` + `KUBE_MINIO_SECRET_ACCESS_KEY`. The clusters
+# read the same pair through DopplerSecret CRDs (the consumers and the
+# rotation: docs/runbooks/rotate-minio-credentials.md). Single canonical copy.
 #
 # Prereqs:
 #   - mc installed and aliases set up (see setup-minio-buckets.sh)
@@ -67,7 +68,9 @@ for alias in "${!CRED_CONFIGS[@]}"; do
     # `mc admin user add` is idempotent — re-running with the same key
     # is treated as an update (no error, no state change if key
     # unchanged). Policy attach is similarly idempotent.
-    mc admin user add "$alias" "$ak" "$sk" >/dev/null
+    # The keys go on stdin, where `mc admin user add` asks for them: as arguments
+    # they would show in `ps`. `printf` is a shell builtin, so it has no command line.
+    printf '%s\n%s\n' "$ak" "$sk" | mc admin user add "$alias" >/dev/null
     mc admin policy attach "$alias" readwrite --user "$ak" >/dev/null 2>&1 || true
     echo "OK    $alias — service user $ak (readwrite)"
     unset ak sk
