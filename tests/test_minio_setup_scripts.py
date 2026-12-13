@@ -242,6 +242,9 @@ def test_users_script_hands_the_keys_to_mc_on_stdin_not_as_arguments(tmp_path: P
     for alias, cfg in (("nas-dev", "dev"), ("nas-prd", "prd")):
         ak = f"fake-{cfg}-KUBE_MINIO_ACCESS_KEY_ID"
         sk = f"fake-{cfg}-KUBE_MINIO_SECRET_ACCESS_KEY"
+        assert f"mc admin user add {alias}" in lines, (
+            f"no bare `mc admin user add {alias}`: keys as arguments?"
+        )
         i = lines.index(f"mc admin user add {alias}")
         assert lines[i + 1 : i + 3] == [f"stdin {ak}", f"stdin {sk}"]
         assert f"mc admin policy attach {alias} readwrite --user {ak}" in lines

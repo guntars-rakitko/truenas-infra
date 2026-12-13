@@ -49,7 +49,8 @@ users, buckets and encrypted objects stay readable.
 ## The laptop's aliases
 
 The `setup-minio-*.sh` scripts use the aliases `nas-prd` and `nas-dev`, which hold the root credentials. Set one from
-Doppler through the environment and stdin (`mc alias set` would put the password on the command line):
+Doppler through the environment and stdin (`mc alias set` with the keys as arguments would put the password on the
+command line):
 
 ```bash
 doppler run -p infrastructure -c ops --only-secrets MINIO_ROOT_USER_DEV,MINIO_ROOT_PASSWORD_DEV -- \
