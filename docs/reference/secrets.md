@@ -144,8 +144,9 @@ doppler secrets --project infrastructure --config ops --only-names | grep -E "TR
 # Get one value (revealed)
 doppler secrets get TRUENAS_API_KEY --project infrastructure --config ops --plain
 
-# Set a value: on stdin, never as NAME=value on the command line (`ps` and shell history show it)
-pbpaste | doppler secrets set TRUENAS_API_KEY --project infrastructure --config ops --silent >/dev/null
+# Set a value: on stdin, never as NAME=value on the command line (`ps` and shell history show it).
+# [ -n "$v" ]: an empty clipboard would be stored as an empty value.
+v=$(pbpaste); [ -n "$v" ] && printf '%s' "$v" | doppler secrets set TRUENAS_API_KEY --project infrastructure --config ops --silent >/dev/null || echo 'NOT stored' >&2; unset v
 ```
 
 **Recovery if Doppler unreachable:** Doppler is the store for these keys;

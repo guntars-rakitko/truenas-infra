@@ -52,12 +52,13 @@ Everything from phase 1 onward is idempotent and API-driven, so nothing here nee
 4. Name: `truenas-infra-scripts`
 5. Copy the key **immediately** — it's shown only once.
 6. Push to Doppler `infrastructure/ops` (the key on stdin from the clipboard,
-   never as `NAME=value`, which `ps` and shell history show):
+   never as `NAME=value`, which `ps` and shell history show; `[ -n "$v" ]`
+   refuses an empty clipboard, which the CLI would store as an empty key):
    ```sh
    doppler secrets set TRUENAS_HOST=10.10.5.10 \
      --project infrastructure --config ops
-   pbpaste | doppler secrets set TRUENAS_API_KEY \
-     --project infrastructure --config ops --silent >/dev/null
+   v=$(pbpaste); [ -n "$v" ] && printf '%s' "$v" | doppler secrets set TRUENAS_API_KEY \
+     --project infrastructure --config ops --silent >/dev/null || echo 'NOT stored' >&2; unset v
    ```
 7. Verify: `doppler secrets get TRUENAS_API_KEY --plain` should print the key.
 
@@ -105,10 +106,11 @@ Doppler, done.
    - **Client IP Address Filtering** and **TTL**: copy them from the token it replaces, as the dashboard shows it
 5. **Continue to Summary → Create Token**. Cloudflare shows the token **once** — copy it immediately.
 6. Push it to Doppler `infrastructure/ops`, where `manage.sh` reads it for
-   phase `tls`, on stdin from the clipboard (never as `NAME=value`):
+   phase `tls`, on stdin from the clipboard (never as `NAME=value`; an empty
+   clipboard is refused, as the CLI would store an empty token):
    ```sh
-   pbpaste | doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN \
-     --project infrastructure --config ops --silent >/dev/null
+   v=$(pbpaste); [ -n "$v" ] && printf '%s' "$v" | doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN \
+     --project infrastructure --config ops --silent >/dev/null || echo 'NOT stored' >&2; unset v
    ```
 7. Verify it by listing the zones it can read, the lookup the ACME client
    makes (an account token fails `/user/tokens/verify`). Run it from the home
