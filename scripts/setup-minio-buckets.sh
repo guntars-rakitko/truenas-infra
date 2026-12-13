@@ -9,12 +9,10 @@
 #
 # Prereqs:
 #   - mc installed locally (`brew install minio-mc`)
-#   - `mc alias set nas-prd https://s3-prd.w1.lv:9000 ...` already done
-#     (with `MINIO_ROOT_USER_PRD` / `MINIO_ROOT_PASSWORD_PRD` from
-#     Doppler `infrastructure/ops`)
-#   - `mc alias set nas-dev https://s3-dev.w1.lv:9000 ...` already done
-#     (with `MINIO_ROOT_USER_DEV` / `MINIO_ROOT_PASSWORD_DEV` from
-#     Doppler `infrastructure/ops`)
+#   - the aliases `nas-prd` (https://s3-prd.w1.lv:9000) and `nas-dev`
+#     (https://s3-dev.w1.lv:9000), set from the root keys in Doppler
+#     `infrastructure/ops` on stdin, never with the password as an argument:
+#     docs/runbooks/rotate-minio-credentials.md § The laptop's aliases
 #
 # Verification: `mc ls nas-{dev,prd}` lists every bucket in BUCKETS below.
 # (No count here on purpose: this line said "nine" for two buckets after it
@@ -52,7 +50,7 @@ BUCKETS=(
 # ─── Apply ───────────────────────────────────────────────────────────────────
 for alias in "${ALIASES[@]}"; do
     if ! mc ls "$alias" >/dev/null 2>&1; then
-        echo "SKIP  $alias (alias unreachable — set up \`mc alias set\` first)"
+        echo "SKIP  $alias (alias unreachable — set it up: docs/runbooks/rotate-minio-credentials.md)"
         continue
     fi
 

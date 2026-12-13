@@ -58,7 +58,7 @@ BUCKETS=(
 
 for alias in "${ALIASES[@]}"; do
     if ! mc ls "$alias" >/dev/null 2>&1; then
-        echo "SKIP  $alias (alias unreachable — set up \`mc alias set\` first)"
+        echo "SKIP  $alias (alias unreachable — set it up: docs/runbooks/rotate-minio-credentials.md)"
         continue
     fi
 

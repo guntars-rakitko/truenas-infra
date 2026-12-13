@@ -37,8 +37,8 @@ serving everything it should, and nothing it shouldn't.
 
 | What | Command | Expected |
 |---|---|---|
-| MinIO prd | `mc alias set prd https://10.10.10.10:9000 … && mc ls prd` | no error |
-| MinIO dev | `mc alias set dev https://10.10.15.10:9000 … && mc ls dev` | no error |
+| MinIO prd | `mc ls nas-prd` (the alias: [rotate-minio-credentials.md](runbooks/rotate-minio-credentials.md#the-laptops-aliases)) | no error |
+| MinIO dev | `mc ls nas-dev` | no error |
 | MinIO VLAN-20 isolated | `curl --connect-timeout 3 http://10.10.20.10:9000` | refused/timeout |
 
 ## UPS / NUT

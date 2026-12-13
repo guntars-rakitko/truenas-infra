@@ -67,7 +67,9 @@ for alias in "${!CRED_CONFIGS[@]}"; do
     # `mc admin user add` is idempotent — re-running with the same key
     # is treated as an update (no error, no state change if key
     # unchanged). Policy attach is similarly idempotent.
-    mc admin user add "$alias" "$ak" "$sk" >/dev/null
+    # The keys go on stdin, where `mc admin user add` asks for them: as arguments
+    # they would show in `ps`. `printf` is a shell builtin, so it has no command line.
+    printf '%s\n%s\n' "$ak" "$sk" | mc admin user add "$alias" >/dev/null
     mc admin policy attach "$alias" readwrite --user "$ak" >/dev/null 2>&1 || true
     echo "OK    $alias — service user $ak (readwrite)"
     unset ak sk

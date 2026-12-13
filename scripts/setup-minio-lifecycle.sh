@@ -13,8 +13,8 @@
 #
 # Prereqs:
 #   - mc installed locally (`brew install minio-mc`)
-#   - `mc alias set nas-prd https://s3-prd.w1.lv:9000 ...` already done
-#   - `mc alias set nas-dev https://s3-dev.w1.lv:9000 ...` already done
+#   - the aliases `nas-prd` and `nas-dev`
+#     (docs/runbooks/rotate-minio-credentials.md § The laptop's aliases)
 #
 # Verification: `mc ilm rule list nas-{dev,prd}/<bucket>` shows the rule.
 

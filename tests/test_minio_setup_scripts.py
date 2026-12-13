@@ -178,4 +178,4 @@ def test_unreachable_alias_is_skipped_without_running_mc_alias(
     assert proc.returncode == 0, proc.stderr
     assert calls == [f"mc ls {a}" for a in ALIASES]
     for a in ALIASES:
-        assert f"SKIP  {a} (alias unreachable — set up `mc alias set` first)" in proc.stdout
+        assert f"SKIP  {a} (alias unreachable — set it up: docs/runbooks/rotate-minio-credentials.md)" in proc.stdout
