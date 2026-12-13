@@ -60,7 +60,9 @@ Everything from phase 1 onward is idempotent and API-driven, so nothing here nee
    v=$(pbpaste); [ -n "$v" ] && printf '%s' "$v" | doppler secrets set TRUENAS_API_KEY \
      --project infrastructure --config ops --silent >/dev/null || echo 'NOT stored' >&2; unset v
    ```
-7. Verify: `doppler secrets get TRUENAS_API_KEY --plain` should print the key.
+7. Verify it without printing it: `./manage.sh preflight` logs in with the
+   stored key and its last line names the NAS (`truenas_info hostname=…
+   version=…`, as in § Sanity check before running scripts below).
 
 ---
 

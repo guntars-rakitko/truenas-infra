@@ -351,10 +351,12 @@ see the table above).
 **Battery health verification:**
 - Last manual quick test: **2026-06-13 (Done and passed)** — establishes baseline for the new RBC7 pair.
 - Automatic test interval: APC firmware default (14 days). Attempted to override to monthly via `ups.test.interval` 2026-05-28 — firmware rejected, kept default.
-- Manual test command (zero-risk, ~30s):
+- Manual test command (zero-risk, ~30s). The password goes to `upscmd` on stdin: with `-p` left out it asks
+  with `getpass()`, which reads stdin when there is no terminal, as in a plain `ssh host "…"` (never `ssh -t`).
+  `-p` would put it on the laptop's `ssh` command line, on the NAS's `upscmd` one and in the NAS's sudo log:
   ```sh
-  export ADMIN_PWD=$(doppler secrets get TRUENAS_NUT_ADMINPWD --project infrastructure --config ops --plain)
-  ssh truenas_admin@10.10.5.10 "sudo upscmd -u upsadmin -p '$ADMIN_PWD' apc1@localhost test.battery.start.quick"
+  ADMIN_PWD=$(doppler secrets get TRUENAS_NUT_ADMINPWD --project infrastructure --config ops --plain)
+  printf '%s\n' "$ADMIN_PWD" | ssh truenas_admin@10.10.5.10 "sudo upscmd -u upsadmin apc1@localhost test.battery.start.quick"
   sleep 35
   ssh truenas_admin@10.10.5.10 "upsc apc1@localhost ups.test.result"
   # Expect: "Done and passed"
