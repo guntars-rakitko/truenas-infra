@@ -121,13 +121,14 @@ no longer has to reach it.
 read them via DopplerSecret CRDs (kube-infra
 `flux-cd/infrastructure/configs/per-cluster/<cluster>/secrets/`), rendered as
 `postgres-backups-s3` + `postgres-backups-s3-w1-db` (every cluster),
-`loki-s3` (every cluster; unused since Loki moved to filesystem, slated for
-removal), `pocket-id-secrets` (both msa2 clusters, through its
+`pocket-id-secrets` (both msa2 clusters, through its
 `KUBE_POCKET_ID_LITESTREAM_*` keys: Doppler references to these on msa2-dev;
 check msa2-prd's before a rotation), and
 `etcd-snapshot-minio` (`velero-minio` and `longhorn-s3` went with the Q170S1
 clusters' Flux side at the teardown, kube-infra#1443; `mssql-backup-creds`
-with the cluster MSSQL decommission, 2026-06-17).
+with the cluster MSSQL decommission, 2026-06-17; `loki-s3` left both msa2
+clusters on 2026-09-26, as Loki keeps its chunks on the filesystem since
+2026-05-26).
 This script reads the same Doppler keys via `doppler secrets get --plain` to
 provision the MinIO user. Single canonical copy, zero drift,
 no cross-repo coupling.
@@ -138,10 +139,10 @@ cutover a `KUBE_MINIO_*` rotation reached both at once. Since the teardown
 only the msa2 clusters read them. (The GIKS v1 box's possible hand copy of the
 prd user went with the box, shut down 2026-10-29.)
 
-To rotate: generate a new key pair, update Doppler
-(`doppler secrets set KUBE_MINIO_ACCESS_KEY_ID=... \
---project infrastructure --config <env>` and the matching
-`_SECRET_ACCESS_KEY`), run this script. It will `mc admin user add`
+To rotate: generate a new key pair, put each half into Doppler on stdin
+(`pbpaste | doppler secrets set KUBE_MINIO_SECRET_ACCESS_KEY --project infrastructure --config <env> --silent >/dev/null`,
+then the same for `KUBE_MINIO_ACCESS_KEY_ID`: never as `NAME=value`, which
+`ps` and shell history show), run this script. It will `mc admin user add`
 with the new key (idempotent update). Old key continues to work
 until you `mc admin user remove` explicitly — useful for rolling
 rotation.
