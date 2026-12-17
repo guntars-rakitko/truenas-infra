@@ -476,6 +476,41 @@ def test_check_ups_hid_thresholds_handles_unreadable_value() -> None:
     assert drifts[0].live is None
 
 
+def test_hid_drift_hint_leaves_the_password_to_upsrw(tmp_path: Path, monkeypatch) -> None:
+    """The fix to copy passes no password: without `-p`, upsrw asks for it."""
+    import structlog.testing
+
+    from truenas_infra.modules import nut
+
+    cfg_path = tmp_path / "services.yaml"
+    cfg_path.write_text(textwrap.dedent("""
+        nut:
+          enable: true
+          identifier: apc1
+          driver: "x$y"
+          port: auto
+          mode: MASTER
+          monuser: upsmon
+    """).strip())
+    monkeypatch.setattr(nut, "check_ups_hid_thresholds", lambda *a, **kw: [
+        nut.HidThresholdDrift(hid_var="ups.delay.shutdown", desired=180, live=20),
+    ])
+    cli = MagicMock()
+    cli.call.side_effect = lambda method, *a: (
+        [{"id": 14, "service": "ups", "enable": True, "state": "RUNNING"}]
+        if method == "service.query" else {"extrausers": ""}
+    )
+
+    with structlog.testing.capture_logs() as logs:
+        rc = nut.run(cli, _Ctx(apply=False), only=None, config_path=cfg_path)
+
+    assert rc == 0
+    [drift] = [e for e in logs if e["event"] == "ups_hid_threshold_drift"]
+    assert drift["fix"] == "sudo upsrw -s ups.delay.shutdown=180 -u upsadmin apc1@localhost"
+    assert "-p" not in drift["fix"].split()
+    assert "$" not in drift["fix"]
+
+
 # ─── options field (LB-decision overrides — drill follow-up 2026-05-29) ──────
 
 

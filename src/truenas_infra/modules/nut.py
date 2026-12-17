@@ -495,7 +495,8 @@ def run(
                 "ups_hid_threshold_drift",
                 hid_var=d.hid_var, desired=d.desired, live=d.live,
                 fix=f"sudo upsrw -s {d.hid_var}={d.desired} -u upsadmin "
-                    f"-p \"$TRUENAS_NUT_ADMINPWD\" {cfg.identifier}@localhost",
+                    f"{cfg.identifier}@localhost",
+                hint="upsrw asks for the upsadmin password (Doppler TRUENAS_NUT_ADMINPWD)",
             )
     else:
         log.info("ups_hid_thresholds_in_sync",
