@@ -61,13 +61,14 @@ using the operator's pre-configured `nas-prd` / `nas-dev` aliases
 (set up once per laptop from the `MINIO_ROOT_USER_{DEV,PRD}` /
 `MINIO_ROOT_PASSWORD_{DEV,PRD}` keys in Doppler `infrastructure/ops`, on
 stdin: [rotate-minio-credentials.md](../runbooks/rotate-minio-credentials.md#the-laptops-aliases)).
-Rotating the root password or the service user: the same runbook.
+Rotating the root password or a job's user: the same runbook. Getting objects back from a ZFS snapshot:
+[restore-minio-from-snapshot.md](../runbooks/restore-minio-from-snapshot.md).
 
 **Order of operations after a fresh MinIO bootstrap:**
 
 ```sh
 ./scripts/setup-minio-buckets.sh      # 8 buckets per instance (incl. the orphan loki-chunks)
-./scripts/setup-minio-users.sh        # service user + readwrite policy
+./scripts/setup-minio-users.sh        # one user per backup job, policy for its own bucket
 ./scripts/setup-minio-lifecycle.sh    # ILM rules
 ./scripts/setup-minio-encryption.sh   # SSE-S3 default encryption (needs KMS — see script header)
 ```
@@ -80,8 +81,8 @@ Creates the backup buckets on each MinIO instance — **eight** today, one of
 them (`loki-chunks`) an orphan, plus `archive` (2026-10-29) for things kept for good, with no consumer (authoritative list = the
 `BUCKETS` array in the script; its header deliberately states no count: it said
 "nine" for two buckets after that stopped being true). `tests/test_minio_setup_scripts.py`
-runs `setup-minio-{buckets,encryption,lifecycle}.sh` against a stub `mc` (and `setup-minio-users.sh`, to keep
-the service user's keys off `mc`'s command line) and fails if it creates a
+runs `setup-minio-{buckets,encryption,lifecycle}.sh` against a stub `mc` (the users have their own,
+`tests/test_minio_users.py`) and fails if it creates a
 deleted bucket (`longhorn`, `velero` and `pvc-backups` at the teardown, `cluster-agent` on
 2026-10-17), if `postgres-backups` is not encrypted on both instances, if the encryption or
 lifecycle script names a bucket this one never creates (a live `SKIP` with exit 0), or if any
@@ -94,7 +95,7 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 | `loki-chunks` | ⚠ **ORPHAN — no consumer.** Loki has kept chunks and index on its local filesystem PVC since 2026-05-26 and never touches S3 (kube-infra `flux-cd/infrastructure/helmreleases/loki.yaml` header). Still in `BUCKETS`, so every MinIO bootstrap recreates it (the 2026-09-23 rebuild did). Removal pending: drop it from `setup-minio-{buckets,encryption}.sh`, confirm the bucket is empty on both instances, then `mc rb`. |
 | `mssql-backups` | **Legacy GIKS-v1 box** (docker-prd-01) — MSSQL `BACKUP DATABASE TO URL` targets. **Not a K8s-cluster track** — the cluster MSSQL was decommissioned 2026-06-17 (GIKS is on Postgres). **Nothing writes here since the v1 box was shut down on 2026-10-29**; its final backup is in `archive` (`giks-v1/`). |
 | `postgres-backups` | CloudNativePG — Barman Cloud Plugin WAL + base backups |
-| `postgres-backups-w1` | CloudNativePG **w1-db** (web-tracker) — its own bucket, not a prefix. MinIO ILM is bucket-wide, so two retention windows need two buckets; and it makes a `serverName` typo fail into an empty bucket instead of silently landing in the financial chain's prefix. ⚠ An ILM boundary, **not** a credential one — the shared service user has `readwrite` on `s3:*`. |
+| `postgres-backups-w1` | CloudNativePG **w1-db** (web-tracker) — its own bucket, not a prefix. MinIO ILM is bucket-wide, so two retention windows need two buckets; and it makes a `serverName` typo fail into an empty bucket instead of silently landing in the financial chain's prefix. It has its own job row too ([below](#setup-minio-userssh)). |
 | `pocket-id-litestream` | Pocket-ID — SQLite Litestream replicas (DR for the OIDC IdP) |
 | `sms-gateway-backups` | SMS-gateway appliance — nightly `pg_dump` of the box's `smsgw`+`gammu` DBs (`box-<env>/` prefix) |
 
@@ -104,49 +105,42 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 
 #### setup-minio-users.sh
 
-Provisions the cluster's service user. **One user per cluster**,
-shared across all cluster backup tracks (Postgres / etcd-snapshots /
-Pocket-ID / …), `readwrite` policy.
-Per-track IAM scoping isn't worth the operational overhead for this
-scale. (`mssql-backups` is **not** a cluster track: only the legacy
-GIKS-v1 box, docker-prd-01, wrote there, until its shutdown on 2026-10-29.)
+**One user per backup job**, whose policy `backup-<job>` names that job's bucket and nothing else. The table is
+`scripts/lib/minio-jobs.sh`, the same on both instances:
 
-History: until the GIKS v1 box was shut down (2026-10-29), it may have
-reused this prd per-cluster user (a hand copy in the box's
-`/opt/stacks/mssql/.env`, per the wiki's archived `giks-v1-box-backup`
-runbook; never confirmed here). The box no longer runs, so a prd rotation
-no longer has to reach it.
+| Job | Bucket | May | Doppler `infrastructure/{dev,prd}` | Cluster Secret that carries it |
+|---|---|---|---|---|
+| `giks-db` | `postgres-backups` | read, write, delete | `KUBE_MINIO_GIKS_DB_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `giks-db/postgres-backups-s3` |
+| `w1-db` | `postgres-backups-w1` | read, write, delete | `KUBE_MINIO_W1_DB_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `w1-db/postgres-backups-s3` |
+| `etcd-backup` | `etcd-snapshots` | read, write | `KUBE_MINIO_ETCD_BACKUP_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `etcd-backup/etcd-snapshot-minio` |
+| `pocket-id` | `pocket-id-litestream` | read, write, delete | `KUBE_POCKET_ID_LITESTREAM_{ACCESS_KEY,SECRET_KEY}` | `pocket-id/pocket-id-backup` |
 
-**Source of truth for the credentials is Doppler**
-`infrastructure/{dev,prd}` → `KUBE_MINIO_ACCESS_KEY_ID` +
-`KUBE_MINIO_SECRET_ACCESS_KEY` + `KUBE_MINIO_ENDPOINT`. The clusters
-read them via DopplerSecret CRDs (kube-infra
-`flux-cd/infrastructure/configs/per-cluster/<cluster>/secrets/`), rendered as
-the Secrets `giks-db/postgres-backups-s3` + `w1-db/postgres-backups-s3` (every cluster),
-`pocket-id/pocket-id-backup` (both msa2 clusters, through its
-`KUBE_POCKET_ID_LITESTREAM_*` keys: Doppler references to these on both
-msa2 clusters, checked 2026-12-13), and
-`etcd-backup/etcd-snapshot-minio` (`velero-minio` and `longhorn-s3` went with the Q170S1
-clusters' Flux side at the teardown, kube-infra#1443; `mssql-backup-creds`
-with the cluster MSSQL decommission, 2026-06-17; `loki-s3` left both msa2
-clusters on 2026-09-26, as Loki keeps its chunks on the filesystem since
-2026-05-26).
-This script reads the same Doppler keys via `doppler secrets get --plain` to
-provision the MinIO user. Single canonical copy, zero drift,
-no cross-repo coupling.
+The rollout is kube-infra#2108, one instance at a time. Until a job has moved it is on the instance's earlier user:
+[how to tell](../runbooks/rotate-minio-credentials.md#rotate-the-minio-credentials). That user is not in the table, so on
+a fresh instance before its rollout, also run the users script as it was at `a3d51c0`.
 
-⚠ **`infrastructure/{dev,prd}` was shared by each Q170S1 cluster and its msa2
-successor** (kube-infra `talos-os/estates.yaml` `doppler_env`), so until the
-cutover a `KUBE_MINIO_*` rotation reached both at once. Since the teardown
-only the msa2 clusters read them. (The GIKS v1 box's possible hand copy of the
-prd user went with the box, shut down 2026-10-29.)
+- **Object actions only.** A policy holds `GetObject`, `PutObject`, the two multipart actions and, where the client
+  prunes its own bucket (Barman's retention, Litestream's), `DeleteObject`; on the bucket itself only the list and
+  location reads that S3 clients need. Bucket policy, lifecycle, encryption and the bucket's existence stay with the
+  root login and the `setup-minio-*.sh` scripts.
+- **etcd-snapshots' user may not delete:** the job only uploads, and the lifecycle rule below expires the snapshots.
+- **No `kms:` action is needed**, though every object is encrypted (§ setup-minio-encryption.sh). Tested on 2026-12-17
+  on a local copy of the pinned release with `mc`, Barman's tools and Litestream, in a bucket with SSE-S3 set and in
+  one that AIStor encrypts by itself. Repeat that test when the pinned release moves.
+- **Buckets without a job** (`archive`, `loki-chunks`, `mssql-backups`, `sms-gateway-backups`) have no user. A new
+  writer gets its own row in the table; so does an SMS-gateway box, should one return (sms-gateway#125).
 
-To rotate: a roll, in [rotate-minio-credentials.md](../runbooks/rotate-minio-credentials.md#the-service-user).
-A new user beside the old one, both halves into Doppler in one write, the four
-Secrets synced, Pocket-ID restarted (its Litestream reads the keys only at
-start), the old user disabled until every consumer has worked on the new key,
-then removed. Running this script after a Doppler change also adds the new
-user, but nothing in it disables or removes the old one.
+**Doppler is the one copy of the keys.** The clusters read the same names through DopplerSecret CRDs (kube-infra
+`flux-cd/infrastructure/configs/per-cluster/<cluster>/secrets/`); `KUBE_MINIO_ENDPOINT` there is the S3 address, not a
+credential. The script puts Doppler's current pairs on an instance: after a fresh bootstrap, or after a policy edit.
+It exits 1 when a job is left without its user, refuses a key that belongs to a user with another policy, and lists as
+`OTHER` every user that is no job's current key in Doppler. It does not see the clusters, so such a user may still be in
+use: between the steps of a rotation, or before a job has moved. Check the consumers before you disable one.
+
+**A new pair** comes from `scripts/roll-minio-user.sh <instance> <job>`, for a rotation and for a new job alike:
+[rotate-minio-credentials.md](../runbooks/rotate-minio-credentials.md#a-jobs-user).
+
+`tests/test_minio_users.py` holds the policies, how the keys travel and the roll's order.
 
 #### setup-minio-lifecycle.sh
 

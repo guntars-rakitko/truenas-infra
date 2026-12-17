@@ -109,7 +109,7 @@ each, is in [docs/README.md](docs/README.md).
 | Touching | Read first |
 |---|---|
 | `scripts/nas-ups-*.sh`, `scripts/setup-talos-shutdown-orchestrator.sh`, `scripts/setup-ups-shutdown-hook.sh`, `config/services.yaml` § nut, `modules/nut.py` | [ups-nut.md](docs/reference/ups-nut.md) |
-| `apps/minio-*/`, `scripts/setup-minio-*.sh`, the MinIO rule in `renovate.json` | [minio.md](docs/reference/minio.md) |
+| `apps/minio-*/`, `scripts/*minio*.sh`, `scripts/lib/minio-jobs.sh`, `modules/minio_drill.py`, the MinIO rule in `renovate.json` | [minio.md](docs/reference/minio.md), [rotate-minio-credentials.md](docs/runbooks/rotate-minio-credentials.md), [restore-minio-from-snapshot.md](docs/runbooks/restore-minio-from-snapshot.md) |
 | `config/storage.yaml`, `config/tunables.yaml`, `modules/{pool,datasets,storage_tasks,tunables}.py`, any drive work | [storage.md](docs/reference/storage.md), [nvme-rail.md](docs/reference/nvme-rail.md), [nvme-dropout-forensics.md](docs/nvme-dropout-forensics.md) |
 | `apps/traefik/`, `apps/tls/`, `config/tls.yaml`, a new app in `config/apps.yaml` | [add-a-service.md](docs/runbooks/add-a-service.md), [services.md](docs/reference/services.md), [tls-runbook.md](docs/tls-runbook.md) |
 | `config/network.yaml`, `config/shares.yaml` | [network.md](docs/reference/network.md), [wiki-sync.md](docs/reference/wiki-sync.md) |
@@ -124,7 +124,7 @@ manage.sh             # entry point; fetches its Doppler keys at startup
 config/               # the declared NAS state, one file per domain (apps.yaml: the app registry)
 src/truenas_infra/    # the Python CLI; modules/ holds one module per phase
 apps/                 # per-app compose files and configs; apps/tls/ the cert rotation
-scripts/              # MinIO bootstrap (setup-minio-*.sh), the UPS hook and orchestrator, nvme-drop-capture
+scripts/              # MinIO bootstrap (setup-minio-*.sh) and key rolls (roll-minio-user.sh), the UPS hook and orchestrator, nvme-drop-capture
 tests/                # pytest
 docs/                 # reference/, runbooks/, history/, plus the wiki-mapped runbooks at docs/*.md
 ```
