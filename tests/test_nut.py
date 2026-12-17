@@ -476,12 +476,7 @@ def test_check_ups_hid_thresholds_handles_unreadable_value() -> None:
     assert drifts[0].live is None
 
 
-def test_hid_drift_hint_leaves_the_password_to_upsrw(tmp_path: Path, monkeypatch) -> None:
-    """The fix to copy passes no password: without `-p`, upsrw asks for it."""
-    import structlog.testing
-
-    from truenas_infra.modules import nut
-
+def _hint_config(tmp_path: Path) -> Path:
     cfg_path = tmp_path / "services.yaml"
     cfg_path.write_text(textwrap.dedent("""
         nut:
@@ -492,23 +487,66 @@ def test_hid_drift_hint_leaves_the_password_to_upsrw(tmp_path: Path, monkeypatch
           mode: MASTER
           monuser: upsmon
     """).strip())
-    monkeypatch.setattr(nut, "check_ups_hid_thresholds", lambda *a, **kw: [
-        nut.HidThresholdDrift(hid_var="ups.delay.shutdown", desired=180, live=20),
-    ])
+    return cfg_path
+
+
+def _hint_cli() -> MagicMock:
     cli = MagicMock()
     cli.call.side_effect = lambda method, *a: (
         [{"id": 14, "service": "ups", "enable": True, "state": "RUNNING"}]
         if method == "service.query" else {"extrausers": ""}
     )
+    return cli
+
+
+def test_hid_drift_hint_leaves_the_password_to_upsrw(tmp_path: Path, monkeypatch) -> None:
+    """The fix to copy passes no password: without `-p`, upsrw asks for it."""
+    import structlog.testing
+
+    from truenas_infra.modules import nut
+
+    monkeypatch.setattr(nut, "check_ups_hid_thresholds", lambda *a, **kw: [
+        nut.HidThresholdDrift(hid_var="ups.delay.shutdown", desired=180, live=20),
+    ])
 
     with structlog.testing.capture_logs() as logs:
-        rc = nut.run(cli, _Ctx(apply=False), only=None, config_path=cfg_path)
+        rc = nut.run(_hint_cli(), _Ctx(apply=False), only=None,
+                     config_path=_hint_config(tmp_path))
 
     assert rc == 0
     [drift] = [e for e in logs if e["event"] == "ups_hid_threshold_drift"]
     assert drift["fix"] == "sudo upsrw -s ups.delay.shutdown=180 -u upsadmin apc1@localhost"
     assert "-p" not in drift["fix"].split()
     assert "$" not in drift["fix"]
+
+
+@pytest.mark.parametrize(("hid_var", "desired", "value"), [
+    ("ups.delay.start", 60, "060"),
+    ("ups.delay.shutdown", 90, "090"),
+    ("ups.delay.shutdown", 180, "180"),
+    ("ups.delay.shutdown", 0, "000"),
+    ("ups.test.interval", 1209600, "1209600"),
+])
+def test_hid_drift_hint_writes_the_value_as_the_ups_takes_it(
+    tmp_path: Path, monkeypatch, hid_var: str, desired: int, value: str,
+) -> None:
+    """The two delays are enums of three digits: the UPS refuses a bare `60`."""
+    import structlog.testing
+
+    from truenas_infra.modules import nut
+
+    monkeypatch.setattr(nut, "check_ups_hid_thresholds", lambda *a, **kw: [
+        nut.HidThresholdDrift(hid_var=hid_var, desired=desired, live=20),
+    ])
+
+    with structlog.testing.capture_logs() as logs:
+        rc = nut.run(_hint_cli(), _Ctx(apply=False), only=None,
+                     config_path=_hint_config(tmp_path))
+
+    assert rc == 0
+    [drift] = [e for e in logs if e["event"] == "ups_hid_threshold_drift"]
+    assert drift["fix"] == f"sudo upsrw -s {hid_var}={value} -u upsadmin apc1@localhost"
+    assert drift["desired"] == desired
 
 
 # ─── options field (LB-decision overrides — drill follow-up 2026-05-29) ──────
