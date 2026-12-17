@@ -309,6 +309,9 @@ _HID_VAR_TO_SPEC = {
     "ups.test.interval": "ups_test_interval",
 }
 
+# The UPS takes these two as three digits only: "060", not "60".
+_HID_THREE_DIGITS = frozenset({"ups.delay.shutdown", "ups.delay.start"})
+
 
 @dataclass
 class HidThresholdDrift:
@@ -491,10 +494,11 @@ def run(
     drifts = check_ups_hid_thresholds(cfg.ups_thresholds, ssh_host=ssh_host)
     if drifts:
         for d in drifts:
+            value = f"{d.desired:03d}" if d.hid_var in _HID_THREE_DIGITS else str(d.desired)
             log.warning(
                 "ups_hid_threshold_drift",
                 hid_var=d.hid_var, desired=d.desired, live=d.live,
-                fix=f"sudo upsrw -s {d.hid_var}={d.desired} -u upsadmin "
+                fix=f"sudo upsrw -s {d.hid_var}={value} -u upsadmin "
                     f"{cfg.identifier}@localhost",
                 hint="upsrw asks for the upsadmin password (Doppler TRUENAS_NUT_ADMINPWD)",
             )
