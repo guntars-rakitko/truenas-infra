@@ -116,8 +116,14 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 | `pocket-id` | `pocket-id-litestream` | read, write, delete | `KUBE_POCKET_ID_LITESTREAM_{ACCESS_KEY,SECRET_KEY}` | `pocket-id/pocket-id-backup` |
 
 The rollout is kube-infra#2108, one instance at a time. Until a job has moved it is on the instance's earlier user:
-[how to tell](../runbooks/rotate-minio-credentials.md#rotate-the-minio-credentials). That user is not in the table, so on
-a fresh instance before its rollout, also run the users script as it was at `a3d51c0`.
+[how to tell](../runbooks/rotate-minio-credentials.md#rotate-the-minio-credentials). That user is not in the table, so a
+fresh instance before its rollout also needs the users script as it was at `a3d51c0`. That version always runs on both
+instances, and it would bring the earlier user back on one that is through: take the other instance's row out, as here
+for `nas-prd` (it needs bash 4 or later, as the script does).
+
+```bash
+bash <(git show a3d51c0:scripts/setup-minio-users.sh | sed '/\[nas-dev\]=/d')
+```
 
 - **Object actions only.** A policy holds `GetObject`, `PutObject`, the two multipart actions and, where the client
   prunes its own bucket (Barman's retention, Litestream's), `DeleteObject`; on the bucket itself only the list and
