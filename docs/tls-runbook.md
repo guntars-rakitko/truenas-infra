@@ -59,9 +59,9 @@ only the NAS. To rotate it (a leak, its expiry, or on demand):
    create a new token with the same permissions and restrictions as
    `nas-acme (DNS w1.lv)`.
 2. Set it in Doppler, on stdin from the clipboard (never as `NAME=value`,
-   which `ps` and shell history show; an empty clipboard is refused, as the
-   CLI would store an empty token):
-   `v=$(pbpaste); [ -n "$v" ] && printf '%s' "$v" | doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN --project infrastructure --config ops --silent >/dev/null || echo 'NOT stored' >&2; unset v`
+   which `ps` and shell history show; an empty or blank clipboard is refused,
+   as the CLI would store it as it is):
+   `v=$(pbpaste); printf '%s' "$v" | grep -q '[^[:space:]]' && printf '%s' "$v" | doppler secrets set NAS_CLOUDFLARE_DNS_API_TOKEN --project infrastructure --config ops --silent >/dev/null || echo 'NOT stored' >&2; unset v`
 3. Check it from the NAS itself, the network path its ACME client uses. It
    lists the zones the token can read (the ACME client finds its zone the
    same way), and the token never reaches a command line:
