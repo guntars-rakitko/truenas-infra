@@ -11,6 +11,7 @@
 #     ./manage.sh phase users             # run a single phase (dry-run by default)
 #     ./manage.sh phase network --apply   # actually change state
 #     ./manage.sh list                    # list all phases
+#     ./manage.sh minio-drill dev         # a scratch MinIO on a ZFS snapshot (dry-run by default)
 #
 set -euo pipefail
 

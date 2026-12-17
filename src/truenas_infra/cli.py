@@ -4,6 +4,7 @@ Usage:
     truenas-infra list
     truenas-infra phase <name> [--apply] [--only <subitem>]
     truenas-infra preflight
+    truenas-infra minio-drill <dev|prd> [--snapshot <name>] [--down] [--apply]
 
 Every phase is a callable `run(ctx)` in `truenas_infra.modules.<phase>`.
 The default is dry-run; pass `--apply` to actually change state.
@@ -138,6 +139,23 @@ def phase(
             sys.exit(rc)
     click.echo(f"Unknown phase: {name}. Run `truenas-infra list` for the list.", err=True)
     sys.exit(2)
+
+
+@cli.command("minio-drill", help="A scratch MinIO on a clone of a ZFS snapshot (restore drill).")
+@click.argument("env", type=click.Choice(["dev", "prd"]))
+@click.option("--snapshot", default=None, help="Snapshot name, e.g. auto-2026-12-17_01-00 (default: the newest auto-*).")
+@click.option("--down", is_flag=True, help="Remove the scratch app and its clone.")
+@click.option("--apply/--dry-run", default=False, help="Actually apply (default: dry-run).")
+@click.pass_obj
+def minio_drill_cmd(obj: Context, env: str, snapshot: str | None, down: bool, apply: bool) -> None:
+    from truenas_infra.modules import minio_drill
+
+    with connected(
+        obj.config.truenas_host, obj.config.truenas_api_key, verify_ssl=obj.config.truenas_verify_ssl
+    ) as nas:
+        if down:
+            sys.exit(minio_drill.down(nas, env=env, apply=apply))
+        sys.exit(minio_drill.up(nas, env=env, snapshot=snapshot, apply=apply, root=Path.cwd()))
 
 
 def main() -> None:

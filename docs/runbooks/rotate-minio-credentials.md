@@ -1,15 +1,26 @@
 # Rotate the MinIO credentials
 
-Each MinIO instance (`minio-prd`, `minio-dev`) has two credentials:
+Each MinIO instance (`minio-prd`, `minio-dev`) has these credentials:
 
 | Credential | Doppler | Used by |
 |---|---|---|
-| The root password | `infrastructure/ops` `MINIO_ROOT_PASSWORD_{DEV,PRD}` (the user name, `MINIO_ROOT_USER_*`, stays) | the operator's `mc` aliases and the `setup-minio-*.sh` scripts |
-| The cluster's service user | `infrastructure/{dev,prd}` `KUBE_MINIO_ACCESS_KEY_ID` + `KUBE_MINIO_SECRET_ACCESS_KEY` | the cluster's backups: CNPG WAL and base backups, the etcd snapshots, Pocket-ID's Litestream |
+| The root password | `infrastructure/ops` `MINIO_ROOT_PASSWORD_{DEV,PRD}` (the user name, `MINIO_ROOT_USER_*`, stays) | the operator's `mc` aliases and the MinIO scripts |
+| One user per backup job: `giks-db`, `w1-db`, `etcd-backup`, `pocket-id` | `infrastructure/{dev,prd}`, two names per job ([the table](../reference/minio.md#setup-minio-userssh)) | that job on that instance's cluster |
+
+⚠ **The second row holds for a job once kube-infra#2108 has moved it over** (one instance at a time, dev first). The job
+has moved when its cluster Secret ([§ A job's user](#a-jobs-user) names it) carries the access key that Doppler holds
+under the job's names. Until then it is on the instance's earlier user, and its roll is only half of the move: the
+new pair waits in Doppler until kube-infra reads it. `pocket-id` needs another check, because its Secret reads the same
+two names before and after: it has moved when `setup-minio-users.sh --dry-run <instance>` shows its user with
+`now: backup-pocket-id` **and** its pod started after that pair reached the Secret.
+
+**Leave every user that `setup-minio-users.sh` lists as `OTHER` enabled until all four jobs of that instance have
+moved:** the script reads Doppler and MinIO, not the cluster, so it can't tell. The steps from before are in this file's
+git history. The root password's part holds either way.
 
 Do dev first, then prd. **No secret on a command line:** a value goes from its generator straight into Doppler or `mc`
-on stdin, or through an environment variable, never as an argument, which `ps` and shell history show. Drilled on both
-instances on 2026-12-13.
+on stdin, or through an environment variable, never as an argument, which `ps` and shell history show. The root
+password's part was drilled on both instances on 2026-12-13.
 
 ## The root password
 
@@ -48,9 +59,9 @@ users, buckets and encrypted objects stay readable.
 
 ## The laptop's aliases
 
-The `setup-minio-*.sh` scripts use the aliases `nas-prd` and `nas-dev`, which hold the root credentials. Set one from
-Doppler through the environment and stdin (`mc alias set` with the keys as arguments would put the password on the
-command line):
+The `setup-minio-*.sh` scripts and `roll-minio-user.sh` use the aliases `nas-prd` and `nas-dev`, which hold the root
+credentials. Set one from Doppler through the environment and stdin (`mc alias set` with the keys as arguments would
+put the password on the command line):
 
 ```bash
 doppler run -p infrastructure -c ops --only-secrets MINIO_ROOT_USER_DEV,MINIO_ROOT_PASSWORD_DEV -- \
@@ -60,59 +71,50 @@ mc ls nas-dev >/dev/null && echo ok
 
 For prd: `_PRD` keys, `s3-prd.w1.lv`, `nas-prd`.
 
-## The service user
+## A job's user
 
-A roll: a new user beside the old one, the cluster switched to it, the old one **disabled** (which can be undone)
-until every consumer has worked on the new one, then removed.
+For a job that is on its own user (the ⚠ note above says how to tell). A roll: a new user beside the old one, the job
+switched to it, the old one **disabled** (which can be undone) until the job has worked on the new one for a full
+cycle, then removed. One job at a time.
 
-The cluster side (kube-infra `flux-cd/infrastructure/configs/per-cluster/<cluster>/secrets/`) and how each consumer
-reads the change:
+How each job reads a change (the Secrets come from kube-infra
+`flux-cd/infrastructure/configs/per-cluster/<cluster>/secrets/`, and the Doppler operator re-reads about once a minute):
 
-| Secret (namespace/name) | Consumer | Picks up a change |
-|---|---|---|
-| `giks-db/postgres-backups-s3`, `w1-db/postgres-backups-s3` | CNPG's Barman Cloud plugin (the `giks-backup` and `w1-backup` ObjectStores) | by itself, at its next archive or backup |
-| `etcd-backup/etcd-snapshot-minio` | the hourly etcd-snapshot CronJob (`:07`) | at its next run |
-| `pocket-id/pocket-id-backup` | Pocket-ID's Litestream containers, `replication` and `replication-francis` (both write to this MinIO). Its `KUBE_POCKET_ID_LITESTREAM_*` keys are Doppler references to `KUBE_MINIO_*` on both clusters | **only at start:** restart Pocket-ID |
+| Job | Secret | Consumer | Picks up a change |
+|---|---|---|---|
+| `giks-db`, `w1-db` | `postgres-backups-s3` in its namespace | CNPG's Barman Cloud plugin (ObjectStore `giks-backup`, `w1-backup`): WAL, base backups, retention, and the weekly restore drill | by itself, at its next archive or backup |
+| `etcd-backup` | `etcd-backup/etcd-snapshot-minio` | the hourly etcd-snapshot CronJob (`:07`) | at its next run |
+| `pocket-id` | `pocket-id/pocket-id-backup` | Pocket-ID's Litestream containers, `replication` and `replication-francis` | **only at start:** restart Pocket-ID |
 
-Not in the table: the SMS-gateway appliances (sms-gateway `DEPLOY.md`), whose nightly dump into
-`sms-gateway-backups` read `KUBE_MINIO_*` from Doppler at their deploy. They have been offline since sms-gateway moved to
-the msa2 clusters (2026-10-03); one that comes back holds the old key until it is deployed again.
-
-1. **Before.** The instance has one user (`mc admin user list nas-dev`) with the policy `readwrite`, and its access key
-   is Doppler's `KUBE_MINIO_ACCESS_KEY_ID`.
-2. **The new user**, its keys on stdin (`mc admin user add` asks for them when they aren't arguments; `printf` is a
-   shell builtin, so they are on no command line):
+1. **Before.** `./scripts/setup-minio-users.sh --dry-run nas-dev`: every job is on its own user, and no `OTHER` line
+   from an earlier roll.
+2. **The new user and Doppler.** A dry run, then the real one:
 
    ```bash
-   ak=$(LC_ALL=C tr -dc 'A-Z0-9' </dev/urandom | head -c 20)
-   sk=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)
-   printf '%s\n%s\n' "$ak" "$sk" | mc admin user add nas-dev
-   mc admin policy attach nas-dev readwrite --user "$ak"
+   ./scripts/roll-minio-user.sh nas-dev giks-db
+   ./scripts/roll-minio-user.sh nas-dev giks-db --apply
    ```
 
-3. **Doppler, both halves in one write**, so the cluster never syncs a new access key with the old secret. `upload` sets
-   only the keys it is given (count the names before and after: `doppler secrets --only-names --json …`). Without
-   `--silent` it prints the config's values, so `>/dev/null` stays as a second guard:
-
-   ```bash
-   AK="$ak" SK="$sk" jq -n '{KUBE_MINIO_ACCESS_KEY_ID: env.AK, KUBE_MINIO_SECRET_ACCESS_KEY: env.SK}' \
-     | doppler secrets upload /dev/stdin --project infrastructure --config dev --silent >/dev/null
-   unset sk
-   ```
-
-4. **Wait for the four Secrets** above (the Doppler operator re-reads about once a minute): each carries the new
-   access key (an identifier, not a secret, so comparing it is fine).
-5. **Restart Pocket-ID:** `kubectl -n pocket-id rollout restart statefulset/pocket-id`, then `rollout status`. Sign-in
-   is down for about 12 seconds.
-6. **Disable the old user:** `mc admin user disable nas-dev <old access key>`. From here only the new key works. If a
-   consumer fails, `mc admin user enable` brings the old key back at once.
-7. **Prove every consumer on the new key:**
-   - WAL archiving: `cnpg_pg_stat_archiver_archived_count` rises for each database and `…_failed_count` does not, and
-     the instance pod's `plugin-barman-cloud` container logs `Archived WAL file` after step 6. An idle dev database may
-     not archive for a while: an on-demand `Backup` (method `plugin`, as the ScheduledBackup) proves the plugin too.
-   - Pocket-ID: the `replication` and `replication-francis` logs since the restart show compactions and no error.
-   - etcd: the next `:07` snapshot job succeeds (on dev, a Job from the CronJob proves it at once:
+   It makes the user with the job's policy, checks that its key lists the job's bucket and gets "Access Denied" on
+   another one, and writes both halves to Doppler in one write. It prints the old access key for steps 5 and 6.
+   The check reads the answer, not just the exit code: `mc ls` also fails when it cannot reach the server, and an alias
+   it does not know is a local directory to it.
+3. **Wait for the Secret** to carry the new access key (an identifier, not a secret, so comparing it is fine). For
+   `pocket-id`, then `kubectl -n pocket-id rollout restart statefulset/pocket-id` and `rollout status`: sign-in is down
+   for about 12 seconds.
+4. **Prove the job on the new key:**
+   - `giks-db`, `w1-db`: `cnpg_pg_stat_archiver_archived_count` rises and `…_failed_count` does not, and the instance
+     pod's `plugin-barman-cloud` container logs `Archived WAL file`. An idle dev database may not archive for a while:
+     an on-demand `Backup` (method `plugin`, as the ScheduledBackup) proves the plugin too. The restore drill
+     (`kubectl -n giks-db create job --from=cronjob/giks-restore-drill <name>`) proves reading.
+   - `etcd-backup`: the next `:07` job succeeds (on dev, a Job from the CronJob proves it at once:
      `kubectl -n etcd-backup create job --from=cronjob/etcd-snapshot-dev <name>`; delete it afterwards).
-8. **Remove the old user:** `mc admin user remove nas-dev <old access key>`. One user is left.
+   - `pocket-id`: the logs of both Litestream containers since the restart show compactions and no error.
+5. **Disable the old user:** `mc admin user disable nas-dev <old access key>`. From here only the new key works, so
+   repeat step 4's check once. If the job fails, `mc admin user enable` brings the old key back at once.
+6. **After a full cycle, remove it:** `mc admin user remove nas-dev <old access key>`. A cycle is the job's longest
+   regular step: a night for the databases (base backup and retention), an hour for etcd, a day for Pocket-ID
+   (Litestream's snapshot and its retention). Step 1's command then shows no `OTHER` line.
 
-`setup-minio-users.sh` stays the bootstrap tool: it creates Doppler's current pair on an instance that lacks it.
+⚠ `setup-minio-users.sh` enables what it sets: run between steps 5 and 6 it leaves the old user disabled, because
+Doppler no longer names it; after a rollback of Doppler to the old pair it enables that one again.

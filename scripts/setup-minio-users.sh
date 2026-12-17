@@ -1,81 +1,90 @@
 #!/usr/bin/env bash
-# setup-minio-users.sh — provision the service user that K8s clusters
-# use to read/write backup buckets. Idempotent.
+# setup-minio-users.sh — give every backup job its MinIO user: the pair Doppler holds, with a
+# policy for the job's own bucket. Idempotent. Run it after a fresh MinIO bootstrap, or after
+# editing the policies.
 #
-# Each cluster has ONE service user shared across all backup tracks
-# (CNPG's WAL archives and base backups, etcd snapshots, Pocket-ID's
-# Litestream) — global `readwrite` policy. Per-track scoping is by
-# bucket name, and IAM-policy granularity isn't worth the operational
-# overhead for a homelab.
+#   ./scripts/setup-minio-users.sh [--dry-run] [nas-dev] [nas-prd]     (default: both)
 #
-# Source of truth for the credentials: Doppler `infrastructure/{dev,prd}`
-# `KUBE_MINIO_ACCESS_KEY_ID` + `KUBE_MINIO_SECRET_ACCESS_KEY`. The clusters
-# read the same pair through DopplerSecret CRDs (the consumers and the
-# rotation: docs/runbooks/rotate-minio-credentials.md). Single canonical copy.
+# The jobs, their buckets and their Doppler names: scripts/lib/minio-jobs.sh. The clusters read
+# the same pairs through DopplerSecret CRDs (kube-infra#2108 moves them over one instance at a
+# time), so Doppler `infrastructure/{dev,prd}` is the one copy. A NEW pair (a rotation, or a job
+# that has none yet) comes from roll-minio-user.sh.
 #
-# Prereqs:
-#   - mc installed and aliases set up (see setup-minio-buckets.sh)
-#   - doppler CLI installed + signed in (`doppler login`)
+# It exits 1 when any job on a named instance is left without its user (a dry run: when the real
+# run would leave one so). It never disables or removes a user: the ones that are no job's current
+# key are listed as OTHER. It sees Doppler and MinIO, not the clusters, so an OTHER user may still
+# be in use.
 #
-# Verification:
-#   mc admin user info nas-{dev,prd} <access-key>
-#   mc admin policy entities nas-{dev,prd}     (user appears under readwrite)
+# Prereqs: mc with the aliases set up (docs/runbooks/rotate-minio-credentials.md § The laptop's
+# aliases), a signed-in doppler CLI, jq.
 
 set -euo pipefail
+# shellcheck source=scripts/lib/minio-jobs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/minio-jobs.sh"
 
-# ─── Desired state ───────────────────────────────────────────────────────────
-# alias → Doppler config name (under project `infrastructure`).
-declare -A CRED_CONFIGS=(
-    [nas-dev]="dev"
-    [nas-prd]="prd"
-)
+dry=0
+aliases=()
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) dry=1 ;;
+        nas-dev | nas-prd) aliases+=("$arg") ;;
+        *) echo "usage: $0 [--dry-run] [nas-dev] [nas-prd]" >&2; exit 2 ;;
+    esac
+done
+[[ ${#aliases[@]} -gt 0 ]] || aliases=(nas-dev nas-prd)
+minio_need mc doppler jq || exit 1
 
-# ─── Pre-flight ──────────────────────────────────────────────────────────────
-if ! command -v doppler >/dev/null 2>&1; then
-    echo "ERROR: doppler CLI not installed (brew install dopplerhq/cli/doppler)" >&2
-    exit 1
-fi
-if ! doppler whoami >/dev/null 2>&1; then
-    echo "ERROR: doppler CLI not signed in. Run 'doppler login' first." >&2
-    exit 1
-fi
-
-# ─── Apply ───────────────────────────────────────────────────────────────────
-for alias in "${!CRED_CONFIGS[@]}"; do
-    cfg="${CRED_CONFIGS[$alias]}"
-
-    if ! mc ls "$alias" >/dev/null 2>&1; then
-        echo "SKIP  $alias (alias unreachable)"
+failed=0
+for alias in "${aliases[@]}"; do
+    minio_instance "$alias"
+    if ! users=$(minio_users "$alias" 2>/dev/null); then
+        echo "ERROR $alias: cannot list the users (alias missing or instance unreachable)" >&2
+        failed=1
         continue
     fi
 
-    ak=$(doppler secrets get KUBE_MINIO_ACCESS_KEY_ID \
-            --project infrastructure --config "$cfg" --plain 2>/dev/null) || {
-        echo "SKIP  $alias (Doppler get KUBE_MINIO_ACCESS_KEY_ID --config $cfg failed)"
-        continue
-    }
-    sk=$(doppler secrets get KUBE_MINIO_SECRET_ACCESS_KEY \
-            --project infrastructure --config "$cfg" --plain 2>/dev/null) || {
-        echo "SKIP  $alias (Doppler get KUBE_MINIO_SECRET_ACCESS_KEY --config $cfg failed)"
-        continue
-    }
+    names=$(minio_doppler_names) || { failed=1; continue; }
 
-    if [[ -z "$ak" || -z "$sk" ]]; then
-        echo "SKIP  $alias (Doppler returned empty access/secret key — check infrastructure/$cfg)"
+    current=' ' unread=0
+    for row in "${MINIO_JOBS[@]}"; do
+        minio_job "${row%%|*}"
+        ak='' sk=''
+        if jq -e --arg a "$AK_NAME" --arg s "$SK_NAME" 'has($a) and has($s)' <<<"$names" >/dev/null; then
+            if ! { ak=$(minio_doppler_get "$AK_NAME") && sk=$(minio_doppler_get "$SK_NAME"); }; then
+                failed=1 unread=1
+                continue
+            fi
+        fi
+        if [[ -z "$ak" || -z "$sk" ]]; then
+            echo "ERROR $alias $JOB: no pair in Doppler infrastructure/$MINIO_CFG ($AK_NAME, $SK_NAME)." >&2
+            echo "      Make one: scripts/roll-minio-user.sh $alias $JOB" >&2
+            failed=1
+            continue
+        fi
+        current+="$ak "
+        if (( dry )); then
+            if now=$(minio_check_job_key "$alias" "$ak"); then
+                echo "PLAN  $alias $JOB — user $ak, policy backup-$JOB on $BUCKET ($ACCESS); now: $now"
+            else
+                failed=1
+            fi
+        elif minio_ensure_job_user "$alias" "$ak" "$sk"; then
+            echo "OK    $alias $JOB — user $ak, policy backup-$JOB on $BUCKET ($ACCESS)"
+        else
+            failed=1
+        fi
+        unset ak sk
+    done
+
+    if (( unread )); then
+        echo "ERROR $alias: not every job's key could be read, so the other users are not listed" >&2
         continue
     fi
-
-    # `mc admin user add` is idempotent — re-running with the same key
-    # is treated as an update (no error, no state change if key
-    # unchanged). Policy attach is similarly idempotent.
-    # The keys go on stdin, where `mc admin user add` asks for them: as arguments
-    # they would show in `ps`. `printf` is a shell builtin, so it has no command line.
-    printf '%s\n%s\n' "$ak" "$sk" | mc admin user add "$alias" >/dev/null
-    mc admin policy attach "$alias" readwrite --user "$ak" >/dev/null 2>&1 || true
-    echo "OK    $alias — service user $ak (readwrite)"
-    unset ak sk
+    while read -r ak policies status; do
+        [[ -z "$ak" || "$current" == *" $ak "* ]] || echo "OTHER $alias — user $ak ($policies, $status) is no job's current key in Doppler; it may still be in use"
+    done <<<"$users"
 done
 
 echo
 echo "Verify: mc admin user list <alias>"
-echo "        mc admin policy entities <alias>"
+exit "$failed"

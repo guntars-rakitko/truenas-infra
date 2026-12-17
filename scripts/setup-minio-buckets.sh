@@ -42,8 +42,8 @@ BUCKETS=(
                          # `mc ilm rule add --expire-days` with no --prefix), so a shared
                          # bucket cannot hold two retention windows; and a serverName typo
                          # then lands in the FINANCIAL chain's prefix and its retention
-                         # silently prunes it. ⚠ This is an ILM boundary, NOT a credential
-                         # one — the shared service user below has readwrite on s3:*.
+                         # silently prunes it. Each has its own job row in
+                         # scripts/lib/minio-jobs.sh too.
     pocket-id-litestream # Pocket-ID — SQLite Litestream replicas (DR for OIDC IdP)
     sms-gateway-backups  # SMS-gateway appliance — nightly pg_dump of the box's smsgw+gammu DBs (box-<env>/ prefix)
 )
@@ -67,5 +67,5 @@ done
 
 echo
 echo "Verify: mc ls <alias>"
-echo "Next:   ./scripts/setup-minio-users.sh   (provision service user)"
+echo "Next:   ./scripts/setup-minio-users.sh   (one user per backup job)"
 echo "        ./scripts/setup-minio-lifecycle.sh (apply ILM rules)"
