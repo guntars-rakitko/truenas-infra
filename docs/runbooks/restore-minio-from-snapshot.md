@@ -18,7 +18,7 @@ takes its own writes, so the live data does not change.
 
 It clones the snapshot to `tank/minio-drill-<env>` and starts the instance's own compose file on the clone as the app
 `minio-drill-<env>`, on port 19000 of the instance's address. It refuses when the pool is not ONLINE, and when a drill
-is already there.
+is already there. The command returns a few seconds before the instance answers.
 
 The scratch instance has the live one's root login, and the users as they were at the snapshot. Its alias, as in
 [rotate-minio-credentials.md](rotate-minio-credentials.md#the-laptops-aliases):
@@ -68,3 +68,4 @@ snapshot it came from cannot expire.
 
 | Date | Instance, snapshot | Result |
 |---|---|---|
+| 2026-12-17 | `nas-dev`, `auto-2026-12-17_01-00` | Passed. One object from each bucket with data (`etcd-snapshots`, `pocket-id-litestream`, `postgres-backups`, `postgres-backups-w1`; the other four are empty) had the live one's SHA-256, and an object that the live store had pruned since the snapshot read back at its full size. Starting took about 10 seconds; the clone and the app were gone 2 seconds after `--down --apply` |
