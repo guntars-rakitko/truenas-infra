@@ -4,7 +4,7 @@ Each backup job has its own MinIO user, whose policy names that job's bucket and
 actions only. What these tests hold:
 
 - the policies: one bucket each, no bucket configuration rights, no delete for a job that
-  never deletes, no built-in policy attached;
+  never deletes, no write for a job that only reads, no built-in policy attached;
 - the keys: never on a command line, never printed, both halves in one Doppler write;
 - the roll: a new user is checked before Doppler names it, and the old one is left alone.
 
@@ -30,36 +30,49 @@ REPO = Path(__file__).resolve().parents[1]
 USERS_SH = REPO / "scripts" / "setup-minio-users.sh"
 ROLL_SH = REPO / "scripts" / "roll-minio-user.sh"
 
-# job: (bucket, deletes, Doppler access-key name, Doppler secret-key name)
+# job: (bucket, access, Doppler access-key name, Doppler secret-key name)
 JOBS = {
     "giks-db": (
-        "postgres-backups", True,
+        "postgres-backups", "rwd",
         "KUBE_MINIO_GIKS_DB_ACCESS_KEY_ID", "KUBE_MINIO_GIKS_DB_SECRET_ACCESS_KEY",
     ),
     "w1-db": (
-        "postgres-backups-w1", True,
+        "postgres-backups-w1", "rwd",
         "KUBE_MINIO_W1_DB_ACCESS_KEY_ID", "KUBE_MINIO_W1_DB_SECRET_ACCESS_KEY",
     ),
     "etcd-backup": (
-        "etcd-snapshots", False,
+        "etcd-snapshots", "rw",
         "KUBE_MINIO_ETCD_BACKUP_ACCESS_KEY_ID", "KUBE_MINIO_ETCD_BACKUP_SECRET_ACCESS_KEY",
     ),
     "pocket-id": (
-        "pocket-id-litestream", True,
+        "pocket-id-litestream", "rwd",
         "KUBE_POCKET_ID_LITESTREAM_ACCESS_KEY", "KUBE_POCKET_ID_LITESTREAM_SECRET_KEY",
     ),
+    "giks-drill": (
+        "postgres-backups", "r",
+        "KUBE_MINIO_GIKS_DRILL_ACCESS_KEY_ID", "KUBE_MINIO_GIKS_DRILL_SECRET_ACCESS_KEY",
+    ),
+    "w1-drill": (
+        "postgres-backups-w1", "r",
+        "KUBE_MINIO_W1_DRILL_ACCESS_KEY_ID", "KUBE_MINIO_W1_DRILL_SECRET_ACCESS_KEY",
+    ),
 }
+READ_ONLY = [job for job, (_b, access, *_n) in JOBS.items() if access == "r"]
 INSTANCES = {"nas-dev": "dev", "nas-prd": "prd"}
-BUCKET_ACTIONS = {"s3:GetBucketLocation", "s3:ListBucket", "s3:ListBucketMultipartUploads"}
-OBJECT_ACTIONS = {
-    "s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts",
-}
+READS = ({"s3:GetBucketLocation", "s3:ListBucket"}, {"s3:GetObject"})
+WRITES = (
+    READS[0] | {"s3:ListBucketMultipartUploads"},
+    READS[1] | {"s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"},
+)
+# access: (the bucket's actions, its objects' actions)
+ACTIONS = {"r": READS, "rw": WRITES, "rwd": (WRITES[0], WRITES[1] | {"s3:DeleteObject"})}
 
 # A MinIO with state: users/<alias>/<access key> holds that user's policies, comma-separated.
 # Every call is logged with the keys it read on stdin.
 #   STUB_LS_OWN_DENIED  non-empty: the new key cannot list its own bucket
 #   STUB_LS_OTHER  what `mc ls new/<a bucket the new key must not see>` does:
 #                  denied (default) | allowed | unreachable
+#   STUB_PIPE      what `mc pipe new/<its own bucket>/<key>` does: denied (default) | allowed | unreachable
 #   STUB_UNREACHABLE  aliases whose `mc ls` and `mc admin` calls fail
 MC = r"""#!/bin/bash
 echo "mc $*" >> "$STUB_LOG"
@@ -74,7 +87,15 @@ case "$1 $2" in
       unreachable) echo "mc: <ERROR> dial tcp: connection refused." >&2; exit 1 ;;
       *) echo "mc: <ERROR> Unable to list folder. Access Denied." >&2; exit 1 ;;
     esac ;;
+  "pipe new/"*)
+    cat >/dev/null
+    case "${STUB_PIPE:-denied}" in
+      allowed) echo "0 bytes -> $2"; exit 0 ;;
+      unreachable) echo "mc: <ERROR> dial tcp: connection refused." >&2; exit 1 ;;
+      *) echo "mc: <ERROR> Unable to write to one or more targets. Insufficient permissions to access this path." >&2; exit 1 ;;
+    esac ;;
   "ls "*) down "$2"; exit 0 ;;
+  "rm "*) exit 0 ;;
   "alias import") [ "$3" = new ] && { cat > "$STUB_STATE/alias.json"; mkdir -p "$MC_CONFIG_DIR"
     cp "$STUB_STATE/alias.json" "$MC_CONFIG_DIR/config.json"; echo "$MC_CONFIG_DIR" > "$STUB_STATE/mc-dir"; exit 0; } ;;
   "admin user")
@@ -177,7 +198,7 @@ class World:
 
     def seed_pairs(self, *configs: str) -> None:
         for cfg in configs:
-            for job, (_b, _d, ak, sk) in JOBS.items():
+            for job, (_b, _a, ak, sk) in JOBS.items():
                 self.secret(cfg, ak, f"AK-{cfg}-{job}")
                 self.secret(cfg, sk, f"SECRET-{cfg}-{job}")
 
@@ -240,12 +261,12 @@ def test_a_policy_names_one_bucket_and_object_actions_only(world: World, job: st
     world.seed_pairs("dev")
     proc = world.run(USERS_SH, "nas-dev")
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    bucket, deletes, _ak, _sk = JOBS[job]
+    bucket, access, _ak, _sk = JOBS[job]
     on_bucket, on_objects = world.policy("nas-dev", f"backup-{job}")["Statement"]
     assert on_bucket["Resource"] == [f"arn:aws:s3:::{bucket}"]
-    assert set(on_bucket["Action"]) == BUCKET_ACTIONS
+    assert set(on_bucket["Action"]) == ACTIONS[access][0]
     assert on_objects["Resource"] == [f"arn:aws:s3:::{bucket}/*"]
-    assert set(on_objects["Action"]) == OBJECT_ACTIONS | ({"s3:DeleteObject"} if deletes else set())
+    assert set(on_objects["Action"]) == ACTIONS[access][1]
     assert {on_bucket["Effect"], on_objects["Effect"]} == {"Allow"}
 
 
@@ -283,7 +304,7 @@ def test_a_key_that_belongs_to_a_user_with_another_policy_is_refused(world: Worl
     assert world.users("nas-dev")["AK-dev-pocket-id"] == "other-policy"
     assert "stdin AK-dev-pocket-id SECRET-dev-pocket-id" not in world.calls
     assert "pocket-id" in proc.stderr and "other-policy" in proc.stderr
-    # The other three are still set up.
+    # The others are still set up.
     assert world.users("nas-dev")["AK-dev-giks-db"] == "backup-giks-db"
 
 
@@ -293,7 +314,7 @@ def test_a_job_without_a_key_in_doppler_is_an_error_not_a_skip(world: World) -> 
     proc = world.run(USERS_SH, "nas-dev")
     assert proc.returncode == 1
     assert "w1-db" in proc.stderr
-    assert sorted(world.users("nas-dev")) == ["AK-dev-etcd-backup", "AK-dev-giks-db", "AK-dev-pocket-id"]
+    assert set(world.users("nas-dev")) == {f"AK-dev-{job}" for job in JOBS if job != "w1-db"}
 
 
 @pytest.mark.parametrize("down", ["names", "get"])
@@ -359,7 +380,7 @@ def test_roll_is_a_dry_run_by_default(world: World) -> None:
 @pytest.mark.parametrize("job", JOBS)
 def test_roll_makes_a_user_checks_it_and_writes_both_halves_at_once(world: World, job: str) -> None:
     world.seed_pairs("dev", "prd")
-    _b, _d, ak_name, sk_name = JOBS[job]
+    _b, _a, ak_name, sk_name = JOBS[job]
     world.user("nas-dev", f"AK-dev-{job}", f"backup-{job}")
     before = world.doppler("dev")
     proc = world.run(ROLL_SH, "nas-dev", job, "--apply")
@@ -430,6 +451,33 @@ def test_roll_stops_before_doppler_when_the_other_bucket_is_not_refused(world: W
     assert proc.returncode == 1
     assert world.doppler("dev") == before
     assert world.users("nas-dev") == {}, "the unused new user stays behind"
+
+
+@pytest.mark.parametrize("job", JOBS)
+def test_roll_tries_a_write_with_a_read_only_key_and_with_no_other(world: World, job: str) -> None:
+    world.seed_pairs("dev")
+    proc = world.run(ROLL_SH, "nas-dev", job, "--apply")
+    assert proc.returncode == 0, proc.stderr
+    tried = [c for c in world.calls if c.startswith("mc pipe ")]
+    assert bool(tried) is (job in READ_ONLY)
+    assert all(c.startswith(f"mc pipe new/{JOBS[job][0]}/") for c in tried)
+    assert not [c for c in world.calls if c.startswith("mc rm ")]
+
+
+@pytest.mark.parametrize("pipe", ["allowed", "unreachable"])
+@pytest.mark.parametrize("job", READ_ONLY)
+def test_roll_stops_before_doppler_when_a_read_only_key_is_not_refused_a_write(
+        world: World, job: str, pipe: str) -> None:
+    world.seed_pairs("dev")
+    before = world.doppler("dev")
+    proc = world.run(ROLL_SH, "nas-dev", job, "--apply", STUB_PIPE=pipe)
+    assert proc.returncode == 1
+    assert world.doppler("dev") == before
+    assert world.users("nas-dev") == {}, "the unused new user stays behind"
+    # What the key could write, and nothing else, is taken out of the bucket again.
+    (tried,) = [c.split()[2] for c in world.calls if c.startswith("mc pipe ")]
+    removed = [c for c in world.calls if c.startswith("mc rm ")]
+    assert removed == ([f"mc rm {tried.replace('new/', 'nas-dev/', 1)}"] if pipe == "allowed" else [])
 
 
 def test_roll_keeps_the_new_user_when_the_doppler_write_fails(world: World) -> None:

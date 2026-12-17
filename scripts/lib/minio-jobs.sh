@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# minio-jobs.sh — the backup jobs that write to MinIO, and the one user each of them has.
+# minio-jobs.sh — the backup jobs and restore drills that use MinIO, and the one user each of
+# them has.
 # Sourced by setup-minio-users.sh and roll-minio-user.sh; it runs nothing by itself.
 # tests/test_minio_users.py holds the table, the policies and how the keys travel.
 #
@@ -10,6 +11,7 @@
 #              Litestream's)
 #         rw   read and write: nothing the job runs deletes (MinIO's lifecycle rule expires
 #              etcd-snapshots)
+#         r    read: a restore drill, which only restores
 #
 # The pair lives in Doppler `infrastructure/{dev,prd}`, where the cluster reads it too (on both
 # instances since kube-infra#2108).
@@ -19,6 +21,8 @@ MINIO_JOBS=(
     "w1-db|postgres-backups-w1|rwd|KUBE_MINIO_W1_DB_ACCESS_KEY_ID|KUBE_MINIO_W1_DB_SECRET_ACCESS_KEY"
     "etcd-backup|etcd-snapshots|rw|KUBE_MINIO_ETCD_BACKUP_ACCESS_KEY_ID|KUBE_MINIO_ETCD_BACKUP_SECRET_ACCESS_KEY"
     "pocket-id|pocket-id-litestream|rwd|KUBE_POCKET_ID_LITESTREAM_ACCESS_KEY|KUBE_POCKET_ID_LITESTREAM_SECRET_KEY"
+    "giks-drill|postgres-backups|r|KUBE_MINIO_GIKS_DRILL_ACCESS_KEY_ID|KUBE_MINIO_GIKS_DRILL_SECRET_ACCESS_KEY"
+    "w1-drill|postgres-backups-w1|r|KUBE_MINIO_W1_DRILL_ACCESS_KEY_ID|KUBE_MINIO_W1_DRILL_SECRET_ACCESS_KEY"
 )
 
 # <alias> → its Doppler config and its S3 endpoint
@@ -44,26 +48,34 @@ minio_job() {
     return 1
 }
 
-# <bucket> <access>: the policy document. Object actions on the one bucket, plus the three
-# bucket reads S3 clients need (list, locate, list unfinished uploads). No `kms:` action: the
-# server encrypts and decrypts for these users without one, in a bucket with SSE-S3 set and in
-# one AIStor encrypts by itself (tested with mc, Barman and Litestream on the pinned release,
-# 2026-12-17; repeat it when that release moves).
+# <bucket> <access>: the policy document. Object actions on the one bucket, plus the bucket
+# reads S3 clients need (list, locate, and for a job that writes, list unfinished uploads). `r`
+# is what Barman's restore and WAL fetch use, and no more. No `kms:` action: the server encrypts
+# and decrypts for these users without one, in a bucket with SSE-S3 set and in one AIStor
+# encrypts by itself (tested with mc, Barman and Litestream on the pinned release, 2026-12-17;
+# repeat it when that release moves).
 minio_policy_json() {
-    local bucket=$1 delete=''
-    [[ "$2" == rwd ]] && delete='"s3:DeleteObject", '
+    local bucket=$1 on_bucket='"s3:GetBucketLocation", "s3:ListBucket"' on_objects='"s3:GetObject"'
+    case "$2" in
+        r) ;;
+        rw | rwd)
+            on_bucket+=', "s3:ListBucketMultipartUploads"'
+            on_objects+=', "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"'
+            [[ "$2" == rw ]] || on_objects+=', "s3:DeleteObject"' ;;
+        *) echo "ERROR: no such access: '$2'" >&2; return 1 ;;
+    esac
     cat <<JSON
 {
   "Version": "2012-10-17",
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["s3:GetBucketLocation", "s3:ListBucket", "s3:ListBucketMultipartUploads"],
+      "Action": [${on_bucket}],
       "Resource": ["arn:aws:s3:::${bucket}"]
     },
     {
       "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject", ${delete}"s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+      "Action": [${on_objects}],
       "Resource": ["arn:aws:s3:::${bucket}/*"]
     }
   ]
@@ -110,8 +122,7 @@ minio_ensure_job_user() {
     local alias=$1 ak=$2 sk=$3 policy="backup-${JOB}" has file
     has=$(minio_check_job_key "$alias" "$ak") || return 1
     file=$(mktemp) || return 1
-    minio_policy_json "$BUCKET" "$ACCESS" >"$file"
-    if ! mc admin policy create "$alias" "$policy" "$file" >/dev/null; then
+    if ! minio_policy_json "$BUCKET" "$ACCESS" >"$file" || ! mc admin policy create "$alias" "$policy" "$file" >/dev/null; then
         rm -f "$file"
         echo "ERROR $alias $JOB: could not write the policy $policy" >&2
         return 1

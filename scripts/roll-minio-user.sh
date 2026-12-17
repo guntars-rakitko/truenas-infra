@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# roll-minio-user.sh — give one backup job a NEW MinIO user and put its keys in Doppler. For a
+# roll-minio-user.sh — give one job (a backup, a restore drill) a NEW MinIO user and put its keys in Doppler. For a
 # rotation, and for a job that has no user yet. Dry run by default.
 #
 #   ./scripts/roll-minio-user.sh <nas-dev|nas-prd> <job> [--apply]
 #
 # The jobs: scripts/lib/minio-jobs.sh. With --apply it
 #   1. makes a new access key and secret key, and the user with the job's policy;
-#   2. checks the new key: it lists the job's own bucket, and another one answers "Access Denied";
+#   2. checks the new key: it lists the job's own bucket, another one answers "Access Denied",
+#      and a read-only job's key is refused an upload;
 #   3. writes both halves into Doppler `infrastructure/{dev,prd}` in ONE write, so the cluster
 #      never syncs a new access key with an old secret key.
 # The job's old user stays as it is, enabled. What follows (the consumer switched and proven, the
@@ -82,8 +83,23 @@ if said=$(MC_CONFIG_DIR="$tmp/mc" mc ls "new/$other" 2>&1 >/dev/null) || [[ "$sa
     drop_new_user
     exit 1
 fi
-rm -rf "$tmp/mc"
 echo "OK    the new key lists $BUCKET; $other answers Access Denied"
+# mc words a refused upload differently from a refused list.
+if [[ "$ACCESS" == r ]]; then
+    probe="$BUCKET/roll-minio-user-write-check-$ak"
+    if said=$(MC_CONFIG_DIR="$tmp/mc" mc pipe "new/$probe" 2>&1 >/dev/null </dev/null); then
+        echo "ERROR: the new key may write to $BUCKET, and $JOB only reads. Doppler is unchanged." >&2
+        mc rm "$alias/$probe" >/dev/null || echo "      Remove $alias/$probe by hand." >&2
+        drop_new_user
+        exit 1
+    elif [[ "$said" != *"Insufficient permissions"* ]]; then
+        echo "ERROR: an upload to $BUCKET with the new key was not refused for its permissions. Doppler is unchanged." >&2
+        drop_new_user
+        exit 1
+    fi
+    echo "OK    the new key is refused an upload to $BUCKET"
+fi
+rm -rf "$tmp/mc"
 
 # `upload` sets only the keys it is given. --silent and >/dev/null: it prints the config's values.
 if ! printf '{"%s": "%s", "%s": "%s"}' "$AK_NAME" "$ak" "$SK_NAME" "$sk" \

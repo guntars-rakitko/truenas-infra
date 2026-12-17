@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# setup-minio-users.sh — give every backup job its MinIO user: the pair Doppler holds, with a
-# policy for the job's own bucket. Idempotent. Run it after a fresh MinIO bootstrap, or after
-# editing the policies.
+# setup-minio-users.sh — give every job (a backup, a restore drill) its MinIO user: the pair
+# Doppler holds, with a policy for the job's own bucket. Idempotent. Run it after a fresh MinIO
+# bootstrap, or after editing the policies.
 #
 #   ./scripts/setup-minio-users.sh [--dry-run] [nas-dev] [nas-prd]     (default: both)
 #
