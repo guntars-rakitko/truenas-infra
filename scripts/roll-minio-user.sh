@@ -94,6 +94,7 @@ if [[ "$ACCESS" == r ]]; then
         exit 1
     elif [[ "$said" != *"Insufficient permissions"* ]]; then
         echo "ERROR: an upload to $BUCKET with the new key was not refused for its permissions. Doppler is unchanged." >&2
+        echo "      If $alias/$probe exists (an empty object), remove it by hand." >&2
         drop_new_user
         exit 1
     fi

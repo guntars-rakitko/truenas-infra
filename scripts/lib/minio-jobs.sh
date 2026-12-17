@@ -13,8 +13,8 @@
 #              etcd-snapshots)
 #         r    read: a restore drill, which only restores
 #
-# The pair lives in Doppler `infrastructure/{dev,prd}`, where the cluster reads it too (on both
-# instances since kube-infra#2108).
+# The pair lives in Doppler `infrastructure/{dev,prd}`, where the cluster reads it too: the
+# backups' since kube-infra#2108, a drill's once kube-infra#2294 is on its cluster.
 # The user's access key is the first value, its policy is `backup-<job>`.
 MINIO_JOBS=(
     "giks-db|postgres-backups|rwd|KUBE_MINIO_GIKS_DB_ACCESS_KEY_ID|KUBE_MINIO_GIKS_DB_SECRET_ACCESS_KEY"

@@ -1,6 +1,6 @@
 """Guard tests for scripts/{setup-minio-users,roll-minio-user}.sh and scripts/lib/minio-jobs.sh.
 
-Each backup job has its own MinIO user, whose policy names that job's bucket and object
+Each job (a backup, a restore drill) has its own MinIO user, whose policy names that job's bucket and object
 actions only. What these tests hold:
 
 - the policies: one bucket each, no bucket configuration rights, no delete for a job that
@@ -29,6 +29,7 @@ from tests.test_minio_setup_scripts import _run as run_setup_script
 REPO = Path(__file__).resolve().parents[1]
 USERS_SH = REPO / "scripts" / "setup-minio-users.sh"
 ROLL_SH = REPO / "scripts" / "roll-minio-user.sh"
+JOBS_LIB = REPO / "scripts" / "lib" / "minio-jobs.sh"
 
 # job: (bucket, access, Doppler access-key name, Doppler secret-key name)
 JOBS = {
@@ -254,6 +255,15 @@ def test_each_job_gets_its_own_user_with_its_own_policy(world: World) -> None:
     assert _unexpected(world.calls) == []
     for alias, cfg in INSTANCES.items():
         assert world.users(alias) == {f"AK-{cfg}-{job}": f"backup-{job}" for job in JOBS}
+
+
+def test_an_unknown_access_kind_gets_no_policy() -> None:
+    proc = subprocess.run(
+        ["/bin/bash", "-c", 'source "$1"; minio_policy_json some-bucket rx', "-", str(JOBS_LIB)],
+        capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"}, check=False)
+    assert proc.returncode == 1
+    assert proc.stdout == ""
+    assert "no such access: 'rx'" in proc.stderr
 
 
 @pytest.mark.parametrize("job", JOBS)
