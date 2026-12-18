@@ -45,7 +45,6 @@ BUCKETS=(
                          # silently prunes it. Each has its own job row in
                          # scripts/lib/minio-jobs.sh too.
     pocket-id-litestream # Pocket-ID — SQLite Litestream replicas (DR for OIDC IdP)
-    sms-gateway-backups  # SMS-gateway appliance — nightly pg_dump of the box's smsgw+gammu DBs (box-<env>/ prefix)
 )
 
 # ─── Apply ───────────────────────────────────────────────────────────────────

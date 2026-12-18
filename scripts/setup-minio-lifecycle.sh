@@ -69,12 +69,10 @@ RULES=(
     "nas-dev/mssql-backups 90"
     "nas-dev/postgres-backups 14"
     "nas-dev/postgres-backups-w1 14"
-    "nas-dev/sms-gateway-backups 30"
     "nas-prd/etcd-snapshots 14"
     "nas-prd/mssql-backups 90"
     "nas-prd/postgres-backups 90"
     "nas-prd/postgres-backups-w1 90"
-    "nas-prd/sms-gateway-backups 30"
 )
 
 # ─── Apply ───────────────────────────────────────────────────────────────────
