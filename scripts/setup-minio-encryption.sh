@@ -44,10 +44,10 @@
 set -euo pipefail
 
 ALIASES=(nas-dev nas-prd)
-# ⚠ NOT the full list in setup-minio-buckets.sh: postgres-backups-w1 has never
-# been here (CLAUDE.md § setup-minio-encryption.sh). Adding it is a live change to
-# another consumer's bucket and is left to its own change, not slipped in with an
-# unrelated bucket.
+# ⚠ NOT the full list in setup-minio-buckets.sh: postgres-backups-w1 and archive
+# have never been here (CLAUDE.md § setup-minio-encryption.sh, which says how their
+# objects are encrypted). Adding either is a live change to its bucket and is left
+# to its own change (#196), not slipped in with an unrelated bucket.
 BUCKETS=(
     etcd-snapshots
     loki-chunks

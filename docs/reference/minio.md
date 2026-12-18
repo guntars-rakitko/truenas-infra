@@ -198,11 +198,12 @@ rule deletes them first). All three buckets were deleted at the 2026-10-06 teard
 Enables **SSE-S3 default encryption** on the buckets in its own `BUCKETS`
 list, on both instances (GDPR at-rest encryption, kube-infra #520
 Workstream C). ⚠ **That list is NOT the bucket list above:** it has five
-entries (`longhorn`, `velero` and `pvc-backups` left with #187, `cluster-agent` on 2026-10-17) and omits `postgres-backups-w1`. So this script has never enabled default
-encryption on it. Its objects are encrypted anyway, by AIStor's automatic
-SSE-KMS (`aws:kms` on its newest objects,
-read 2026-10-10): the mode RELEASE.2026-09-19 removes on the Free tier
-(§ Object store).
+entries (`longhorn`, `velero` and `pvc-backups` left with #187, `cluster-agent` on 2026-10-17) and omits two buckets,
+`postgres-backups-w1` and `archive`. So this script has never enabled default encryption on either. Their objects are
+encrypted anyway, by AIStor's automatic SSE-KMS: `aws:kms` on `postgres-backups-w1`'s newest objects (read
+2026-10-10), and on `archive`'s only object on nas-prd (read 2026-12-18; nas-dev's `archive` is empty). That is the
+mode RELEASE.2026-09-19 removes on the Free tier (§ Object store). Whether either joins this list waits for the
+at-rest decision in #196.
 With SSE-S3 on, every object is encrypted server-side before it hits
 the ZFS pool — backups become ciphertext at rest, transparently.
 
