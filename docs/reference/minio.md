@@ -67,7 +67,7 @@ Rotating the root password or a job's user: the same runbook. Getting objects ba
 **Order of operations after a fresh MinIO bootstrap:**
 
 ```sh
-./scripts/setup-minio-buckets.sh      # 8 buckets per instance (incl. the orphan loki-chunks)
+./scripts/setup-minio-buckets.sh      # 7 buckets per instance (incl. the orphan loki-chunks)
 ./scripts/setup-minio-users.sh        # one user per backup job, policy for its own bucket
 ./scripts/setup-minio-lifecycle.sh    # ILM rules
 ./scripts/setup-minio-encryption.sh   # SSE-S3 default encryption (needs KMS — see script header)
@@ -77,14 +77,14 @@ All four are idempotent and safe to re-run.
 
 #### setup-minio-buckets.sh
 
-Creates the backup buckets on each MinIO instance — **eight** today, one of
+Creates the backup buckets on each MinIO instance — **seven** today, one of
 them (`loki-chunks`) an orphan, plus `archive` (2026-10-29) for things kept for good, with no consumer (authoritative list = the
 `BUCKETS` array in the script; its header deliberately states no count: it said
 "nine" for two buckets after that stopped being true). `tests/test_minio_setup_scripts.py`
 runs `setup-minio-{buckets,encryption,lifecycle}.sh` against a stub `mc` (the users have their own,
 `tests/test_minio_users.py`) and fails if it creates a
 deleted bucket (`longhorn`, `velero` and `pvc-backups` at the teardown, `cluster-agent` on
-2026-10-17), if `postgres-backups` is not encrypted on both instances, if the encryption or
+2026-10-17, `sms-gateway-backups` on 2026-12-18), if `postgres-backups` is not encrypted on both instances, if the encryption or
 lifecycle script names a bucket this one never creates (a live `SKIP` with exit 0), or if any
 ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-litestream`):
 
@@ -99,9 +99,10 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 | `pocket-id-litestream` | Pocket-ID — SQLite Litestream replicas (DR for the OIDC IdP) |
 
 *Deleted at the Q170S1 teardown (2026-10-06, kube-infra#1443), on the operator's decision: `longhorn` (the old clusters' volume and system backups: 72.6 GB prd / 133.8 GB dev), `velero` (their manifest backups) and `pvc-backups` (restic repositories of the declined PVC-backup design; empty on prd, 4 objects on dev). None had object lock, and nothing on the MS-A2 clusters wrote to them. Their restic keys left Doppler the same day.*
-*Deleted on 2026-12-18, on the operator's decision: `sms-gateway-backups`, empty on both instances (no objects, no versions). Its only writer, the SMS-gateway box's nightly `pg_dump`, was removed with sms-gateway#125; the gateway runs in the clusters since 2026-10-03.*
 
 *Deleted 2026-10-17, when the agent left the NAS: `cluster-agent`, an orphan (empty on both instances: the nightly `state.db` copies it was meant for were never built).*
+
+*Deleted on 2026-12-18, on the operator's decision: `sms-gateway-backups`, empty on both instances (no objects, no versions). Its only writer, the SMS-gateway box's nightly `pg_dump`, was removed with sms-gateway#125; the gateway runs in the clusters since 2026-10-03.*
 
 #### setup-minio-users.sh
 
