@@ -44,10 +44,10 @@
 set -euo pipefail
 
 ALIASES=(nas-dev nas-prd)
-# ⚠ NOT the full list in setup-minio-buckets.sh: postgres-backups-w1 and
-# sms-gateway-backups have never been here (CLAUDE.md § setup-minio-encryption.sh).
-# Adding them is a live change to two other consumers' buckets and is left to its
-# own change, not slipped in with an unrelated bucket.
+# ⚠ NOT the full list in setup-minio-buckets.sh: postgres-backups-w1 has never
+# been here (CLAUDE.md § setup-minio-encryption.sh). Adding it is a live change to
+# another consumer's bucket and is left to its own change, not slipped in with an
+# unrelated bucket.
 BUCKETS=(
     etcd-snapshots
     loki-chunks

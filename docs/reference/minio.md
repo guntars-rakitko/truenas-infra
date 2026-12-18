@@ -67,7 +67,7 @@ Rotating the root password or a job's user: the same runbook. Getting objects ba
 **Order of operations after a fresh MinIO bootstrap:**
 
 ```sh
-./scripts/setup-minio-buckets.sh      # 8 buckets per instance (incl. the orphan loki-chunks)
+./scripts/setup-minio-buckets.sh      # 7 buckets per instance (incl. the orphan loki-chunks)
 ./scripts/setup-minio-users.sh        # one user per backup job, policy for its own bucket
 ./scripts/setup-minio-lifecycle.sh    # ILM rules
 ./scripts/setup-minio-encryption.sh   # SSE-S3 default encryption (needs KMS — see script header)
@@ -77,14 +77,14 @@ All four are idempotent and safe to re-run.
 
 #### setup-minio-buckets.sh
 
-Creates the backup buckets on each MinIO instance — **eight** today, one of
+Creates the backup buckets on each MinIO instance — **seven** today, one of
 them (`loki-chunks`) an orphan, plus `archive` (2026-10-29) for things kept for good, with no consumer (authoritative list = the
 `BUCKETS` array in the script; its header deliberately states no count: it said
 "nine" for two buckets after that stopped being true). `tests/test_minio_setup_scripts.py`
 runs `setup-minio-{buckets,encryption,lifecycle}.sh` against a stub `mc` (the users have their own,
 `tests/test_minio_users.py`) and fails if it creates a
 deleted bucket (`longhorn`, `velero` and `pvc-backups` at the teardown, `cluster-agent` on
-2026-10-17), if `postgres-backups` is not encrypted on both instances, if the encryption or
+2026-10-17, `sms-gateway-backups` on 2026-12-18), if `postgres-backups` is not encrypted on both instances, if the encryption or
 lifecycle script names a bucket this one never creates (a live `SKIP` with exit 0), or if any
 ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-litestream`):
 
@@ -97,11 +97,12 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 | `postgres-backups` | CloudNativePG — Barman Cloud Plugin WAL + base backups |
 | `postgres-backups-w1` | CloudNativePG **w1-db** (web-tracker) — its own bucket, not a prefix. MinIO ILM is bucket-wide, so two retention windows need two buckets; and it makes a `serverName` typo fail into an empty bucket instead of silently landing in the financial chain's prefix. It has its own job row too ([below](#setup-minio-userssh)). |
 | `pocket-id-litestream` | Pocket-ID — SQLite Litestream replicas (DR for the OIDC IdP) |
-| `sms-gateway-backups` | SMS-gateway appliance — nightly `pg_dump` of the box's `smsgw`+`gammu` DBs (`box-<env>/` prefix) |
 
 *Deleted at the Q170S1 teardown (2026-10-06, kube-infra#1443), on the operator's decision: `longhorn` (the old clusters' volume and system backups: 72.6 GB prd / 133.8 GB dev), `velero` (their manifest backups) and `pvc-backups` (restic repositories of the declined PVC-backup design; empty on prd, 4 objects on dev). None had object lock, and nothing on the MS-A2 clusters wrote to them. Their restic keys left Doppler the same day.*
 
 *Deleted 2026-10-17, when the agent left the NAS: `cluster-agent`, an orphan (empty on both instances: the nightly `state.db` copies it was meant for were never built).*
+
+*Deleted on 2026-12-18, on the operator's decision: `sms-gateway-backups`, empty on both instances (no objects, no versions). Its only writer, the SMS-gateway box's nightly `pg_dump`, was removed with sms-gateway#125; the gateway runs in the clusters since 2026-10-03.*
 
 #### setup-minio-users.sh
 
@@ -133,7 +134,7 @@ bash <(git show a3d51c0:scripts/setup-minio-users.sh | sed '/\[nas-dev\]=/d')
 - **No `kms:` action is needed**, though every object is encrypted (§ setup-minio-encryption.sh). Tested on 2026-12-17
   on a local copy of the pinned release with `mc`, Barman's tools and Litestream, in a bucket with SSE-S3 set and in
   one that AIStor encrypts by itself. Repeat that test when the pinned release moves.
-- **Buckets without a job** (`archive`, `loki-chunks`, `mssql-backups`, `sms-gateway-backups`) have no user. A new
+- **Buckets without a job** (`archive`, `loki-chunks`, `mssql-backups`) have no user. A new
   writer gets its own row in the table; so does an SMS-gateway box, should one return (sms-gateway#125).
 
 **Doppler is the one copy of the keys.** The clusters read the same names through DopplerSecret CRDs (kube-infra
@@ -162,7 +163,6 @@ Current ILM rules:
 | `postgres-backups` (dev) | 14 days | Per-env split — dev's PITR window is 7d (regenerable data), so its ILM backstop is 14d (always kept > the Barman retention). |
 | `postgres-backups-w1` (prd) | 90 days | Same shape as `postgres-backups`: the w1-db ObjectStore's `retentionPolicy: 30d` is the real pruner; ILM only sweeps what Barman's own retention misses. |
 | `postgres-backups-w1` (dev) | 14 days | w1-db dev PITR window is 7d, ILM backstop 14d — kept > the Barman retention, same rule as above. |
-| `sms-gateway-backups` (both clusters) | 30 days | SMS-gateway appliance nightly `pg_dump`s (own backup track, separate from CloudNativePG's `postgres-backups`). 30d is ample for the box's member/billing data. |
 
 ⚠ **`etcd-snapshots` had NO retention at all until 2026-08-07, despite two
 files claiming otherwise.** This section said it was "curated by hand"; the
@@ -198,10 +198,9 @@ rule deletes them first). All three buckets were deleted at the 2026-10-06 teard
 Enables **SSE-S3 default encryption** on the buckets in its own `BUCKETS`
 list, on both instances (GDPR at-rest encryption, kube-infra #520
 Workstream C). ⚠ **That list is NOT the bucket list above:** it has five
-entries (`longhorn`, `velero` and `pvc-backups` left with #187, `cluster-agent` on 2026-10-17) and omits `postgres-backups-w1` and `sms-gateway-backups` (the
-latter holds the SMS-gateway's member/billing dumps). So this script has
-never enabled default encryption on those two. Their objects are encrypted
-anyway, by AIStor's automatic SSE-KMS (`aws:kms` on their newest objects,
+entries (`longhorn`, `velero` and `pvc-backups` left with #187, `cluster-agent` on 2026-10-17) and omits `postgres-backups-w1`. So this script has never enabled default
+encryption on it. Its objects are encrypted anyway, by AIStor's automatic
+SSE-KMS (`aws:kms` on its newest objects,
 read 2026-10-10): the mode RELEASE.2026-09-19 removes on the Free tier
 (§ Object store).
 With SSE-S3 on, every object is encrypted server-side before it hits
