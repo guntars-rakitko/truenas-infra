@@ -5,12 +5,14 @@ Each MinIO instance (`minio-prd`, `minio-dev`) has these credentials:
 | Credential | Doppler | Used by |
 |---|---|---|
 | The root password | `infrastructure/ops` `MINIO_ROOT_PASSWORD_{DEV,PRD}` (the user name, `MINIO_ROOT_USER_*`, stays) | the operator's `mc` aliases and the MinIO scripts |
-| One user per backup job: `giks-db`, `w1-db`, `etcd-backup`, `pocket-id` | `infrastructure/{dev,prd}`, two names per job ([the table](../reference/minio.md#setup-minio-userssh)) | that job on that instance's cluster |
+| One user per job: the backups `giks-db`, `w1-db`, `etcd-backup`, `pocket-id`, and the restore drills `giks-drill`, `w1-drill` | `infrastructure/{dev,prd}`, two names per job ([the table](../reference/minio.md#setup-minio-userssh)) | that job on that instance's cluster |
 
-Every job on both instances reads its own user since kube-infra#2108 (`nas-dev` 2026-12-17, `nas-prd` 2026-12-18), and
-the instances' earlier users are gone. A user that `setup-minio-users.sh` lists as `OTHER` is no job's current key in
-Doppler: between the steps of a rotation that is the old key, still in use until its step says otherwise. The script
-reads Doppler and MinIO, not the clusters, so check a user's consumers before you disable it.
+Every backup job on both instances reads its own user since kube-infra#2108 (`nas-dev` 2026-12-17, `nas-prd`
+2026-12-18), and the instances' earlier users are gone. The drills' two names are read once kube-infra#2294 is on that
+instance's cluster; until then a drill restores with its database's user. A user that `setup-minio-users.sh` lists as
+`OTHER` is no job's current key in Doppler: between the steps of a rotation that is the old key, still in use until its
+step says otherwise. The script reads Doppler and MinIO, not the clusters, so check a user's consumers before you
+disable it.
 
 Do dev first, then prd. **No secret on a command line:** a value goes from its generator straight into Doppler or `mc`
 on stdin, or through an environment variable, never as an argument, which `ps` and shell history show. The root
@@ -76,7 +78,8 @@ How each job reads a change (the Secrets come from kube-infra
 
 | Job | Secret | Consumer | Picks up a change |
 |---|---|---|---|
-| `giks-db`, `w1-db` | `postgres-backups-s3` in its namespace | CNPG's Barman Cloud plugin (ObjectStore `giks-backup`, `w1-backup`): WAL, base backups, retention, and the weekly restore drill | by itself, at its next archive or backup |
+| `giks-db`, `w1-db` | `postgres-backups-s3` in its namespace | CNPG's Barman Cloud plugin (ObjectStore `giks-backup`, `w1-backup`): WAL, base backups, retention | by itself, at its next archive or backup |
+| `giks-drill`, `w1-drill` | `postgres-backups-drill-s3` in its namespace | the same plugin in the weekly restore drill's throwaway Cluster (ObjectStore `giks-drill`, `w1-drill`) | at its next run |
 | `etcd-backup` | `etcd-backup/etcd-snapshot-minio` | the hourly etcd-snapshot CronJob (`:07`) | at its next run |
 | `pocket-id` | `pocket-id/pocket-id-backup` | Pocket-ID's Litestream containers, `replication` and `replication-francis` | **only at start:** restart Pocket-ID |
 
@@ -90,7 +93,8 @@ How each job reads a change (the Secrets come from kube-infra
    ```
 
    It makes the user with the job's policy, checks that its key lists the job's bucket and gets "Access Denied" on
-   another one, and writes both halves to Doppler in one write. It prints the old access key for steps 5 and 6.
+   another one (and, for a drill's, that an upload is refused), and writes both halves to Doppler in one write. It
+   prints the old access key for steps 5 and 6.
    The check reads the answer, not just the exit code: `mc ls` also fails when it cannot reach the server, and an alias
    it does not know is a local directory to it.
 3. **Wait for the Secret** to carry the new access key (an identifier, not a secret, so comparing it is fine). For
@@ -99,8 +103,10 @@ How each job reads a change (the Secrets come from kube-infra
 4. **Prove the job on the new key:**
    - `giks-db`, `w1-db`: `cnpg_pg_stat_archiver_archived_count` rises and `…_failed_count` does not, and the instance
      pod's `plugin-barman-cloud` container logs `Archived WAL file`. An idle dev database may not archive for a while:
-     an on-demand `Backup` (method `plugin`, as the ScheduledBackup) proves the plugin too. The restore drill
-     (`kubectl -n giks-db create job --from=cronjob/giks-restore-drill <name>`) proves reading.
+     an on-demand `Backup` (method `plugin`, as the ScheduledBackup) proves the plugin too.
+   - `giks-drill`, `w1-drill`: a run of the restore drill passes
+     (`kubectl -n giks-db create job --from=cronjob/giks-restore-drill <name>`, `w1-db` and `w1-restore-drill` for the
+     other; delete the Job afterwards).
    - `etcd-backup`: the next `:07` job succeeds (on dev, a Job from the CronJob proves it at once:
      `kubectl -n etcd-backup create job --from=cronjob/etcd-snapshot-dev <name>`; delete it afterwards).
    - `pocket-id`: the logs of both Litestream containers since the restart show compactions and no error.
@@ -108,7 +114,7 @@ How each job reads a change (the Secrets come from kube-infra
    repeat step 4's check once. If the job fails, `mc admin user enable` brings the old key back at once.
 6. **After a full cycle, remove it:** `mc admin user remove nas-dev <old access key>`. A cycle is the job's longest
    regular step: a night for the databases (base backup and retention), an hour for etcd, a day for Pocket-ID
-   (Litestream's snapshot and its retention). Step 1's command then shows no `OTHER` line.
+   (Litestream's snapshot and its retention), one passed run for a drill. Step 1's command then shows no `OTHER` line.
 
 ⚠ `setup-minio-users.sh` enables what it sets: run between steps 5 and 6 it leaves the old user disabled, because
 Doppler no longer names it; after a rollback of Doppler to the old pair it enables that one again.

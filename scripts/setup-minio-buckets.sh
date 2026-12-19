@@ -67,5 +67,5 @@ done
 
 echo
 echo "Verify: mc ls <alias>"
-echo "Next:   ./scripts/setup-minio-users.sh   (one user per backup job)"
+echo "Next:   ./scripts/setup-minio-users.sh   (one user per job)"
 echo "        ./scripts/setup-minio-lifecycle.sh (apply ILM rules)"

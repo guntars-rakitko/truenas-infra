@@ -68,7 +68,7 @@ Rotating the root password or a job's user: the same runbook. Getting objects ba
 
 ```sh
 ./scripts/setup-minio-buckets.sh      # 7 buckets per instance (incl. the orphan loki-chunks)
-./scripts/setup-minio-users.sh        # one user per backup job, policy for its own bucket
+./scripts/setup-minio-users.sh        # one user per job, policy for its own bucket
 ./scripts/setup-minio-lifecycle.sh    # ILM rules
 ./scripts/setup-minio-encryption.sh   # SSE-S3 default encryption (needs KMS — see script header)
 ```
@@ -106,8 +106,8 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 
 #### setup-minio-users.sh
 
-**One user per backup job**, whose policy `backup-<job>` names that job's bucket and nothing else. The table is
-`scripts/lib/minio-jobs.sh`, the same on both instances:
+**One user per job** (a backup, or a restore drill), whose policy `backup-<job>` names that job's bucket and nothing
+else. The table is `scripts/lib/minio-jobs.sh`, the same on both instances:
 
 | Job | Bucket | May | Doppler `infrastructure/{dev,prd}` | Cluster Secret that carries it |
 |---|---|---|---|---|
@@ -115,19 +115,25 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 | `w1-db` | `postgres-backups-w1` | read, write, delete | `KUBE_MINIO_W1_DB_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `w1-db/postgres-backups-s3` |
 | `etcd-backup` | `etcd-snapshots` | read, write | `KUBE_MINIO_ETCD_BACKUP_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `etcd-backup/etcd-snapshot-minio` |
 | `pocket-id` | `pocket-id-litestream` | read, write, delete | `KUBE_POCKET_ID_LITESTREAM_{ACCESS_KEY,SECRET_KEY}` | `pocket-id/pocket-id-backup` |
+| `giks-drill` | `postgres-backups` | read | `KUBE_MINIO_GIKS_DRILL_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `giks-db/postgres-backups-drill-s3` |
+| `w1-drill` | `postgres-backups-w1` | read | `KUBE_MINIO_W1_DRILL_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `w1-db/postgres-backups-drill-s3` |
 
-Every job on both instances reads its own user since kube-infra#2108: on `nas-dev` since 2026-12-17, on `nas-prd`
-since 2026-12-18. Each instance's earlier user was removed once its jobs had run a night on their own users, together
-with its Doppler names (`nas-dev` on 2026-12-18, `nas-prd` on 2026-12-19). The table above is the whole set.
+Every backup job on both instances reads its own user since kube-infra#2108: on `nas-dev` since 2026-12-17, on
+`nas-prd` since 2026-12-18. Each instance's earlier user was removed once its jobs had run a night on their own users,
+together with its Doppler names (`nas-dev` on 2026-12-18, `nas-prd` on 2026-12-19). The drills' two users are
+kube-infra#2294: a drill reads its own once that change is on its cluster, and until then restores with its database's
+user. The table above is the whole set.
 
-- **Object actions only.** A policy holds `GetObject`, `PutObject`, the two multipart actions and, where the client
-  prunes its own bucket (Barman's retention, Litestream's), `DeleteObject`; on the bucket itself only the list and
-  location reads that S3 clients need. Bucket policy, lifecycle, encryption and the bucket's existence stay with the
-  root login and the `setup-minio-*.sh` scripts.
+- **Object actions only.** A backup's policy holds `GetObject`, `PutObject`, the two multipart actions and, where the
+  client prunes its own bucket (Barman's retention, Litestream's), `DeleteObject`; a drill's holds `GetObject` alone.
+  On the bucket itself there are only the list and location reads that S3 clients need. Bucket policy, lifecycle,
+  encryption and the bucket's existence stay with the root login and the `setup-minio-*.sh` scripts.
 - **etcd-snapshots' user may not delete:** the job only uploads, and the lifecycle rule below expires the snapshots.
 - **No `kms:` action is needed**, though every object is encrypted (§ setup-minio-encryption.sh). Tested on 2026-12-17
   on a local copy of the pinned release with `mc`, Barman's tools and Litestream, in a bucket with SSE-S3 set and in
   one that AIStor encrypts by itself. Repeat that test when the pinned release moves.
+- **A restore needs no more than `read`.** Tested the same day and the same way with Barman 3.20.1 (the Barman Cloud
+  plugin's own image, v0.16.0): a base backup restored, its WAL fetched, and PostgreSQL recovered to the end of the WAL.
 - **Buckets without a job** (`archive`, `loki-chunks`, `mssql-backups`) have no user. A new
   writer gets its own row in the table; so does an SMS-gateway box, should one return (sms-gateway#125).
 

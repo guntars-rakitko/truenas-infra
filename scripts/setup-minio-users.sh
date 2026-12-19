@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# setup-minio-users.sh — give every backup job its MinIO user: the pair Doppler holds, with a
-# policy for the job's own bucket. Idempotent. Run it after a fresh MinIO bootstrap, or after
-# editing the policies.
+# setup-minio-users.sh — give every job (a backup, a restore drill) its MinIO user: the pair
+# Doppler holds, with a policy for the job's own bucket. Idempotent. Run it after a fresh MinIO
+# bootstrap, or after editing the policies.
 #
 #   ./scripts/setup-minio-users.sh [--dry-run] [nas-dev] [nas-prd]     (default: both)
 #
 # The jobs, their buckets and their Doppler names: scripts/lib/minio-jobs.sh. The clusters read
-# the same pairs through DopplerSecret CRDs (both instances' jobs since kube-infra#2108), so
-# Doppler `infrastructure/{dev,prd}` is the one copy. A NEW pair (a rotation, or a job
-# that has none yet) comes from roll-minio-user.sh.
+# the same pairs through DopplerSecret CRDs (the backups' since kube-infra#2108, the drills' once
+# kube-infra#2294 is on that cluster), so Doppler `infrastructure/{dev,prd}` is the one copy. A NEW
+# pair (a rotation, or a job that has none yet) comes from roll-minio-user.sh.
 #
 # It exits 1 when any job on a named instance is left without its user (a dry run: when the real
 # run would leave one so). It never disables or removes a user: the ones that are no job's current
