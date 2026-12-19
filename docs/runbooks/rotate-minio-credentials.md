@@ -67,7 +67,7 @@ For prd: `_PRD` keys, `s3-prd.w1.lv`, `nas-prd`.
 
 ## A job's user
 
-For a job that is on its own user (the ⚠ note above says how to tell). A roll: a new user beside the old one, the job
+A roll: a new user beside the old one, the job
 switched to it, the old one **disabled** (which can be undone) until the job has worked on the new one for a full
 cycle, then removed. One job at a time.
 
