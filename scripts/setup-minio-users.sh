@@ -6,8 +6,8 @@
 #   ./scripts/setup-minio-users.sh [--dry-run] [nas-dev] [nas-prd]     (default: both)
 #
 # The jobs, their buckets and their Doppler names: scripts/lib/minio-jobs.sh. The clusters read
-# the same pairs through DopplerSecret CRDs (kube-infra#2108 moves them over one instance at a
-# time), so Doppler `infrastructure/{dev,prd}` is the one copy. A NEW pair (a rotation, or a job
+# the same pairs through DopplerSecret CRDs (both instances' jobs since kube-infra#2108), so
+# Doppler `infrastructure/{dev,prd}` is the one copy. A NEW pair (a rotation, or a job
 # that has none yet) comes from roll-minio-user.sh.
 #
 # It exits 1 when any job on a named instance is left without its user (a dry run: when the real

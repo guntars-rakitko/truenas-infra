@@ -24,7 +24,7 @@ started on the same data) showed what that means here:
   licenses"). That is every bucket `setup-minio-encryption.sh` covers, so CNPG WAL archiving, the
   etcd snapshots and Litestream would all stop;
 - a PUT into a bucket without it succeeds and lands in PLAINTEXT on disk: `postgres-backups-w1`,
-  which holds the SMS gateway's data since 2026-10-03;
+  which holds the SMS gateway's data since 2026-10-03, and `archive`, which nothing writes to;
 - setting bucket encryption, or an explicit SSE request, is refused. Existing objects stay readable;
 - the server bumped its cluster API version (9 → 18) at start, so there is no downgrade.
 
@@ -116,15 +116,9 @@ ILM row targets a bucket whose client prunes it (`loki-chunks`, `pocket-id-lites
 | `etcd-backup` | `etcd-snapshots` | read, write | `KUBE_MINIO_ETCD_BACKUP_{ACCESS_KEY_ID,SECRET_ACCESS_KEY}` | `etcd-backup/etcd-snapshot-minio` |
 | `pocket-id` | `pocket-id-litestream` | read, write, delete | `KUBE_POCKET_ID_LITESTREAM_{ACCESS_KEY,SECRET_KEY}` | `pocket-id/pocket-id-backup` |
 
-The rollout is kube-infra#2108, one instance at a time. Until a job has moved it is on the instance's earlier user:
-[how to tell](../runbooks/rotate-minio-credentials.md#rotate-the-minio-credentials). That user is not in the table, so a
-fresh instance before its rollout also needs the users script as it was at `a3d51c0`. That version always runs on both
-instances, and it would bring the earlier user back on one that is through: take the other instance's row out, as here
-for `nas-prd` (it needs bash 4 or later, as the script does).
-
-```bash
-bash <(git show a3d51c0:scripts/setup-minio-users.sh | sed '/\[nas-dev\]=/d')
-```
+Every job on both instances reads its own user since kube-infra#2108: on `nas-dev` since 2026-12-17, on `nas-prd`
+since 2026-12-18. Each instance's earlier user was removed once its jobs had run a night on their own users, together
+with its Doppler names (`nas-dev` on 2026-12-18, `nas-prd` on 2026-12-19). The table above is the whole set.
 
 - **Object actions only.** A policy holds `GetObject`, `PutObject`, the two multipart actions and, where the client
   prunes its own bucket (Barman's retention, Litestream's), `DeleteObject`; on the bucket itself only the list and
@@ -142,7 +136,7 @@ bash <(git show a3d51c0:scripts/setup-minio-users.sh | sed '/\[nas-dev\]=/d')
 credential. The script puts Doppler's current pairs on an instance: after a fresh bootstrap, or after a policy edit.
 It exits 1 when a job is left without its user, refuses a key that belongs to a user with another policy, and lists as
 `OTHER` every user that is no job's current key in Doppler. It does not see the clusters, so such a user may still be in
-use: between the steps of a rotation, or before a job has moved. Check the consumers before you disable one.
+use: between the steps of a rotation. Check the consumers before you disable one.
 
 **A new pair** comes from `scripts/roll-minio-user.sh <instance> <job>`, for a rotation and for a new job alike:
 [rotate-minio-credentials.md](../runbooks/rotate-minio-credentials.md#a-jobs-user).

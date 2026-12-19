@@ -7,16 +7,10 @@ Each MinIO instance (`minio-prd`, `minio-dev`) has these credentials:
 | The root password | `infrastructure/ops` `MINIO_ROOT_PASSWORD_{DEV,PRD}` (the user name, `MINIO_ROOT_USER_*`, stays) | the operator's `mc` aliases and the MinIO scripts |
 | One user per backup job: `giks-db`, `w1-db`, `etcd-backup`, `pocket-id` | `infrastructure/{dev,prd}`, two names per job ([the table](../reference/minio.md#setup-minio-userssh)) | that job on that instance's cluster |
 
-⚠ **The second row holds for a job once kube-infra#2108 has moved it over** (one instance at a time, dev first). The job
-has moved when its cluster Secret ([§ A job's user](#a-jobs-user) names it) carries the access key that Doppler holds
-under the job's names. Until then it is on the instance's earlier user, and its roll is only half of the move: the
-new pair waits in Doppler until kube-infra reads it. `pocket-id` needs another check, because its Secret reads the same
-two names before and after: it has moved when `setup-minio-users.sh --dry-run <instance>` shows its user with
-`now: backup-pocket-id` **and** its pod started after that pair reached the Secret.
-
-**Leave every user that `setup-minio-users.sh` lists as `OTHER` enabled until all four jobs of that instance have
-moved:** the script reads Doppler and MinIO, not the cluster, so it can't tell. The steps from before are in this file's
-git history. The root password's part holds either way.
+Every job on both instances reads its own user since kube-infra#2108 (`nas-dev` 2026-12-17, `nas-prd` 2026-12-18), and
+the instances' earlier users are gone. A user that `setup-minio-users.sh` lists as `OTHER` is no job's current key in
+Doppler: between the steps of a rotation that is the old key, still in use until its step says otherwise. The script
+reads Doppler and MinIO, not the clusters, so check a user's consumers before you disable it.
 
 Do dev first, then prd. **No secret on a command line:** a value goes from its generator straight into Doppler or `mc`
 on stdin, or through an environment variable, never as an argument, which `ps` and shell history show. The root
@@ -73,7 +67,7 @@ For prd: `_PRD` keys, `s3-prd.w1.lv`, `nas-prd`.
 
 ## A job's user
 
-For a job that is on its own user (the ⚠ note above says how to tell). A roll: a new user beside the old one, the job
+A roll: a new user beside the old one, the job
 switched to it, the old one **disabled** (which can be undone) until the job has worked on the new one for a full
 cycle, then removed. One job at a time.
 
