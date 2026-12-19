@@ -11,8 +11,8 @@
 #         rw   read and write: nothing the job runs deletes (MinIO's lifecycle rule expires
 #              etcd-snapshots)
 #
-# The pair lives in Doppler `infrastructure/{dev,prd}`, where the cluster reads it too, once
-# kube-infra#2108 has moved that instance's jobs to these names (dev first).
+# The pair lives in Doppler `infrastructure/{dev,prd}`, where the cluster reads it too (on both
+# instances since kube-infra#2108).
 # The user's access key is the first value, its policy is `backup-<job>`.
 MINIO_JOBS=(
     "giks-db|postgres-backups|rwd|KUBE_MINIO_GIKS_DB_ACCESS_KEY_ID|KUBE_MINIO_GIKS_DB_SECRET_ACCESS_KEY"
