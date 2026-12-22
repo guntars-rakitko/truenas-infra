@@ -5,8 +5,9 @@ description = "API-driven TrueNAS Community Edition 25.10 configuration for the 
 # Floor is 3.10: the `truenas-api-client` dependency requires >=3.10, so a 3.9
 # floor can't resolve (`uv sync` errors). The old ">=3.9 for macOS system
 # Python" rationale never actually worked once that dep was added — macOS
-# system Python is 3.9, which the client rejects anyway. Use any 3.10+ (the
-# operator venv runs 3.14; `uv venv --python 3.12`+ all fine).
+# system Python is 3.9, which the client rejects anyway. Use any 3.10+ (manage.sh
+# builds a new operator venv on 3.11, `.python-version` is the 3.15 that `uv run`
+# picks for the tests; any in between is fine).
 requires-python = ">=3.10"
 readme = "README.md"
 license = { text = "MIT" }
