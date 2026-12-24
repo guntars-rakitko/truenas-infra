@@ -88,7 +88,9 @@ plan Task C1 Step 5), so without `--force` each box would burn Talos's
 hardcoded 5-min `DrainTimeout` on battery. *(On the Q170S1 estate the same
 flag also beat etcd-quorum loss and the allowed=0 PDBs of Longhorn,
 Prometheus & co., found 2026-07-29: git history.)* Verified on Talos v1.14:
-`shutdown --force` exists, semantics unchanged. (Separately, and unrelated to
+`shutdown --force` exists, semantics unchanged. On v1.15.0 (2026-12-24) its flags are the
+same (`--force`, `--wait`, `--timeout`; `talosctl shutdown --help` of both clients compared);
+the call itself waits for the UPS drill. (Separately, and unrelated to
 this path: `talosctl upgrade`'s `--preserve` flag was **deprecated — not
 removed** — in v1.13; it still parses and exits 0 with a warning.)
 
@@ -186,8 +188,8 @@ sha256 (`63796603…`), `Client: Talos v1.14.2`, and both boxes answered
 
 ⚠ **The staged `talosctl` does NOT track the node version — re-verify after
 every Talos upgrade.** `/mnt/tank/system/talos/talosctl` is its own pinned binary
-(the setup script's `TALOSCTL_VERSION`, default **v1.14.8**, both MS-A2 boxes'
-version since 2026-12-17, kube-infra#2289; v1.14.7 from 2026-11-24, v1.14.6 from 2026-11-17, v1.14.4 from 2026-10-18, v1.14.2 from 2026-10-10, v1.14.1 before). Same-minor compatibility was **empirically confirmed** on 2026-07-29
+(the setup script's `TALOSCTL_VERSION`, default **v1.15.0**, both MS-A2 boxes'
+version since 2026-12-24, kube-infra#2520; v1.14.8 from 2026-12-17, v1.14.7 from 2026-11-24, v1.14.6 from 2026-11-17, v1.14.4 from 2026-10-18, v1.14.2 from 2026-10-10, v1.14.1 before). Same-minor compatibility was **empirically confirmed** on 2026-07-29
 (a v1.13.2 client plus the real `os:operator` credential authenticating to a
 v1.13.7 node), but a major/minor gap would break the UPS shutdown path
 **silently**, surfacing only during a real outage. The printed check's second
@@ -209,7 +211,7 @@ One-line check after any node upgrade (the configs are 0600 root, so it needs
 ```sh
 ssh -t truenas_admin@nas.w1.lv 'sudo /mnt/tank/system/talos/talosctl \
   --talosconfig /mnt/tank/system/talos/msa2-dev-shutdown.talosconfig \
-  -n 10.10.5.12 --endpoints 10.10.5.12 version --short'   # expect Server: v1.14.x
+  -n 10.10.5.12 --endpoints 10.10.5.12 version --short'   # expect Server: v1.15.x
 ```
 
 To check **both** (config, address) pairs the orchestrator targets in one ssh

@@ -68,8 +68,9 @@
 #   cd ~/github/truenas-infra && git switch main && git pull --ff-only && git log -1 --oneline
 #   doppler run -p infrastructure -c ops -- ./scripts/setup-talos-shutdown-orchestrator.sh
 #
-# Pin TALOSCTL_VERSION to the RUNNING cluster version: v1.14.8, both MS-A2
-# boxes since 2026-12-17 (kube-infra talos-os/patches/node-msa2-*.yaml, kube-infra#2289; v1.14.7 from 2026-11-24, v1.14.6 from 2026-11-17, v1.14.4 from 2026-10-18,
+# Pin TALOSCTL_VERSION to the RUNNING cluster version: v1.15.0, both MS-A2
+# boxes since 2026-12-24 (the live nodes, kube-infra#2520; kube-infra#2521 moves the pins in
+# talos-os/patches/node-msa2-*.yaml; v1.14.8 from 2026-12-17, v1.14.7 from 2026-11-24, v1.14.6 from 2026-11-17, v1.14.4 from 2026-10-18,
 # v1.14.2 from 2026-10-10, v1.14.1 before). Same MINOR is the
 # compatibility line this file relies on (a client newer than a server only
 # WARNS — talosctl ClientVersionCheck); a full-minor gap was never verified
@@ -82,7 +83,7 @@
 # the NAS — the configs are 0600).
 set -euo pipefail
 
-TALOSCTL_VERSION="${TALOSCTL_VERSION:-v1.14.8}"   # ⚠ must match the RUNNING nodes — see note above
+TALOSCTL_VERSION="${TALOSCTL_VERSION:-v1.15.0}"   # ⚠ must match the RUNNING nodes — see note above
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 ORCH_LOCAL="$REPO/scripts/nas-ups-orchestrator.sh"
@@ -135,7 +136,7 @@ print_checks() {
   echo "  A different hash means the NAS runs another version of the script,"
   echo "  whatever the checks below say."
   echo "  Then Client: ${TALOSCTL_VERSION}, then per pair ONE of:"
-  echo "    - Server: v1.14.x — the box answers and its config works (this is also"
+  echo "    - Server: v1.15.x — the box answers and its config works (this is also"
   echo "      the Version pre-check its shutdown makes first);"
   echo "    - x509 / unknown authority — the box's PKI is not the one the staged config"
   echo "      was minted against (a rebuild with NEW_PKI=1 and no re-stage since), or"
